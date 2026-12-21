@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "patches": [
+    {
+      "id": "MB-0001",
+      "name": "Linux chrome://version build identity",
+      "status": "candidate-uncompiled",
+      "category": "local-diagnostics",
+      "projectVersion": "0.1.0",
+      "channel": "local-dev",
+      "revision": "98a2592026af8d673b9fa83b626ac68bdf4ae78a",
+      "dependsOn": [],
+      "patch": "MB-0001-version.patch",
+      "sha256": "868c9c159212b6fcf8cd49ac2a90d6ec6566c937bdb29447841be84a4e8b170d",
+      "files": {
+        "chrome/browser/ui/webui/version/version_ui.cc": {
+          "before": "d550d79b12f58df464d5918f35e3dc43f4a28888",
+          "after": "62120ed5e3febf9d22245c8455f7c6a116cafd05"
+        },
+        "components/webui/version/resources/about_version.html": {
+          "before": "950b0a5c4895e81eb5c7b3e5736a5d5610b32bd9",
+          "after": "cb3fc3882c0d851fe808392ecf9a5b5c1546447a"
+        }
+      },
+      "design": "Pass a compiled constant through CreateAndAddVersionUIDataSource into one Linux-only HTML row.",
+      "security": "No new IPC, browser switches, network requests, profile details or user agent changes.",
+      "upgrade": "Regenerate against each pinned revision and refresh project version, patch ID and blob IDs before retesting.",
+      "tests": [
+        "python -m unittest discover -s kernel/tests -p test_patch*.py",
+        "python kernel/scripts/patch.py verify-files --src <isolated-blob-fixture>",
+        "python kernel/scripts/patch_runtime.py --binary <absolute-path> --expect baseline|patched"
+      ],
+      "apply": "python kernel/scripts/patch.py apply --src <chromium-src>",
+      "rollback": "python kernel/scripts/patch.py rollback --src <chromium-src>"
+    },
+    {
+      "id": "MB-0002",
+      "name": "Source-level MyBrowser fingerprint hooks",
+      "status": "compiled-local",
+      "category": "fingerprinting",
+      "projectVersion": "0.1.0",
+      "channel": "local-dev",
+      "revision": "98a2592026af8d673b9fa83b626ac68bdf4ae78a",
+      "dependsOn": [],
+      "patch": "MB-0002-fingerprint.patch",
+      "sha256": "ebc0ceaa9496300626c1c5453b82d48efc56d09c408f4ae9be608403de06553c",
+      "files": {
+        "third_party/blink/renderer/core/frame/navigator.cc": {
+          "before": "72964f48db103e3588dd5d118c5252af121f737d",
+          "after": "9d8a7383d63e5183f3474fa209f9a39c9d140e68"
+        },
+        "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc": {
+          "before": "f5c0db2d1b58de1fb54aa6545de8ac0fb177319e",
+          "after": "65e672296e60570a66c4fb9622acd44181c2972a"
+        },
+        "third_party/blink/renderer/core/frame/navigator_device_memory.cc": {
+          "before": "05fa33e4568e8eea926a0d97c1d83a4000fa6b3f",
+          "after": "d587a2cb0e8e1bf80fbaf57e6e929cad1c4b96da"
+        },
+        "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc": {
+          "before": "b291deceaaf98045cb6206a4f10ea1cc0f583d93",
+          "after": "94d6c393ab3fb0ded6b5c7ae5c8e6cbed3969925"
+        },
+        "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h": {
+          "before": "625c3204a0fae880b69534a78740ed9a010adb27",
+          "after": "f609f92600937b7171ce76f58312406bc7ac6293"
+        },
+        "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc": {
+          "before": "09c4ad490c092d8e2043ab25d40f5da23c1f9f18",
+          "after": "cc3ba2abb29945166cbfd25ec4ad0f88ea93792f"
+        },
+        "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc": {
+          "before": "95fa446219588ce7f39e0e14e85007d566c09362",
+          "after": "7841ba5bdbaaca2f5e40ca4a61cb6ad498cef2d8"
+        },
+        "third_party/blink/renderer/modules/webaudio/audio_buffer.cc": {
+          "before": "9a66186d8e6c2a4a164ecb9289f66d3e994d30af",
+          "after": "33e3e410a67ec0e589a9c30ce0d889006a1d5df3"
+        },
+        "third_party/blink/renderer/modules/webaudio/audio_buffer.h": {
+          "before": "0dd11f830ee2829778b6c89ec51edeb1da839f74",
+          "after": "5fa7bb6b037166ed3e593cac1ab82a904ee6ed10"
+        },
+        "third_party/blink/renderer/modules/webaudio/base_audio_context.cc": {
+          "before": "a54f7344c50cf0665235fbaefc4cec47226b520a",
+          "after": "313a5a48116f5a65699bd235d8a07d3216e1622c"
+        },
+        "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc": {
+          "before": "02cd342f94e88d2b2eee797403eb2c62d4019013",
+          "after": "da1a99faddf4046c6dacbc7ab2ec7f7805ef045b"
+        },
+        "third_party/blink/renderer/platform/fonts/font_cache.cc": {
+          "before": "36cc5f5ab5467bdeeae1405aeb0dd25c9a2cfc38",
+          "after": "39797744637fc414d0cf9764498017499f71468c"
+        },
+        "third_party/blink/renderer/platform/graphics/image_data_buffer.cc": {
+          "before": "9f62803da1ffff4aa5c491765a1f847206eca25f",
+          "after": "71a08fbca3c85a739cd5e56bf55406747158cbf0"
+        },
+        "third_party/blink/renderer/platform/graphics/image_data_buffer.h": {
+          "before": "8bcc28380bdc0fb0ce27998ce24d39cd90357dec",
+          "after": "dba65cba3958cd51c8aaf94e32b78bcb5e909b98"
+        }
+      },
+      "design": "Derive per-profile fingerprint values in the SDK and pass only derived MYBROWSER_FP_* environment values to Chromium; Blink hooks read them in navigator, WebGL, Canvas getImageData and AudioBuffer.",
+      "security": "The raw seed is not passed to renderer processes; only derived values are inherited as environment. No new IPC or network requests.",
+      "upgrade": "Regenerate against each pinned revision, refresh blob IDs/digests, rebuild and test baseline/patched.",
+      "tests": [
+        "python -m unittest discover -s kernel/tests -p test_patch*.py",
+        "python kernel/scripts/patch.py verify-files --src <isolated-blob-fixture>",
+        "python kernel/scripts/patch_runtime.py --binary <absolute-path> --expect baseline|patched",
+        "node artifacts/route-a/test-fingerprint.mjs (WSL sample)"
+      ],
+      "apply": "python kernel/scripts/patch.py apply --src <chromium-src>",
+      "rollback": "python kernel/scripts/patch.py rollback --src <chromium-src>"
+    }
+  ]
+}

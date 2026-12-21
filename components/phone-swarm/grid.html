@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone swarm · 多设备</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; background: #f2f5fa; color: #172033; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  h1 { font-size: 19px; margin: 0; }
+  button { font: inherit; padding: 8px 12px; border: 0; border-radius: 8px; background: #2755a6; color: #fff; cursor: pointer; }
+  #status { color: #4d5d75; font-size: 12px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: #fff; border: 1px solid #d8e1ee; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 22px #14233a12; }
+  .card h2 { margin: 0; padding: 9px 12px; font-size: 12px; font-weight: 600; color: #33445d; border-bottom: 1px solid #e6edf7; }
+  iframe { display: block; width: 100%; height: 470px; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Phone swarm · 多设备 WebCodecs</h1>
+  <button id="refresh">刷新设备</button>
+  <span id="status">正在读取设备…</span>
+  <a href="/" style="margin-left:auto;color:#2755a6">单设备控制台</a>
+</header>
+<div id="grid"></div>
+<script>
+const grid = document.getElementById('grid');
+const status = document.getElementById('status');
+async function load() {
+  status.textContent = '正在读取设备…';
+  try {
+    const value = await (await fetch('/api/devices?refresh=1')).json();
+    const devices = value.devices.filter(device => device.state === 'device');
+    grid.replaceChildren(...devices.map(device => {
+      const card = document.createElement('section'); card.className = 'card';
+      const title = document.createElement('h2');
+      title.textContent = `${device.model || device.serial} · ${device.serial}`;
+      const frame = document.createElement('iframe');
+      const params = new URLSearchParams({ serial: device.serial, solo: '1', auto: '1' });
+      frame.src = '/stream?' + params.toString();
+      frame.title = title.textContent;
+      card.append(title, frame);
+      return card;
+    }));
+    status.textContent = devices.length ? `${devices.length} 台设备，每个画面独立解码与操作` : '没有检测到设备';
+  } catch (error) { status.textContent = '设备读取失败: ' + error.message; }
+}
+document.getElementById('refresh').addEventListener('click', load);
+void load();
+</script>
+</body>
+</html>

@@ -1,0 +1,1365 @@
+openapi: 3.1.0
+info:
+  title: MyBrowser Manager API
+  version: 1.0.0
+  description: |
+    Local loopback control plane for MyBrowser. Every request requires the per-start
+    bearer token from manager.json and the exact Host header. Requests with an Origin
+    header are rejected. JSON request bodies are limited to 8 KiB.
+servers:
+  - url: http://127.0.0.1:{port}
+    variables:
+      port:
+        default: "0"
+        description: Random port written to manager.json.
+security:
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get:
+      summary: Service health and identity
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, pid, automatic]
+                properties:
+                  status: { const: ok }
+                  pid: { type: integer }
+                  automatic: { type: boolean }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/flight/events:
+    get:
+      summary: Read the redacted Flight Recorder event timeline
+      responses:
+        "200":
+          description: Flight Recorder events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+  /v1/flight/screenshots/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9_.-]+\\.png$" } }
+    get:
+      summary: Read one Flight Recorder keyframe screenshot
+      responses:
+        "200":
+          description: PNG keyframe
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "404":
+          description: Keyframe not found
+  /v1/binary:
+    get:
+      summary: Inspect the default browser runtime
+      responses:
+        "200":
+          description: Default runtime information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  defaultExecutablePath: { type: string }
+                  source: { type: string }
+                  integrity: { type: string }
+                  expectedVersion: { type: string }
+                  upstreamRevision: { type: string }
+                  patchVersion: { type: string }
+                  buildRecord: { type: string }
+  /v1/bundles:
+    get:
+      summary: List installed signed browser bundles
+      responses:
+        "200":
+          description: Installed bundles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bundles]
+                properties:
+                  bundles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        version: { type: string }
+                        provenance: { type: object }
+                        executablePath: { type: string }
+                        integrity: { type: string }
+                        error: { type: string }
+  /v1/bundles/activate:
+    post:
+      summary: Activate a signed bundle version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: { type: string }
+      responses:
+        "200":
+          description: Activated version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active]
+                properties:
+                  active: { type: string }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /v1/profiles:
+    get:
+      summary: List named profiles
+      responses:
+        "200":
+          description: Profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profiles]
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProfileInfo"
+    post:
+      summary: Create a named profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                environment: { $ref: "#/components/schemas/EnvironmentConfig" }
+                stealth: { $ref: "#/components/schemas/StealthConfig" }
+      responses:
+        "201":
+          description: Created profile (without raw seed or derived keys)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile]
+                properties:
+                  profile:
+                    $ref: "#/components/schemas/ProfileInfo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /v1/profiles/{profileId}/launch:
+    post:
+      summary: Launch a named profile
+      parameters:
+        - $ref: "#/components/parameters/ProfileId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                headless: { type: boolean, default: true }
+      responses:
+        "201":
+          description: Launched instance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instance]
+                properties:
+                  instance:
+                    $ref: "#/components/schemas/BrowserInfo"
+        "409":
+          description: Profile locked, instance limit reached, or bundle policy conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/personas:
+    get:
+      summary: List persisted Personas without profile secrets
+      responses:
+        "200":
+          description: Persona catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [personas]
+                properties:
+                  personas:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersonaPublic" }
+    post:
+      summary: Create a Persona; the server generates profileSecret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonaCreateInput" }
+      responses:
+        "201":
+          description: Created Persona without raw secret
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [persona]
+                properties:
+                  persona: { $ref: "#/components/schemas/PersonaPublic" }
+  /v1/personas/{personaId}:
+    parameters:
+      - { name: personaId, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$" } }
+    get:
+      summary: Read one Persona without its profile secret
+      responses:
+        "200":
+          description: Persona
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [persona]
+                properties:
+                  persona: { $ref: "#/components/schemas/PersonaPublic" }
+    delete:
+      summary: Delete a Persona; running Personas cannot be deleted
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties: { deleted: { type: boolean } }
+  /v1/personas/{personaId}/validate:
+    parameters:
+      - { name: personaId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Validate a Persona against the host capabilities and the current catalog
+      responses:
+        "200":
+          description: Validation checks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/PersonaValidationResult" }
+  /v1/personas/{personaId}/launch:
+    parameters:
+      - { name: personaId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Validate, lease and launch a Persona browser
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: { headless: { type: boolean, default: true } }
+      responses:
+        "201":
+          description: Persona browser launched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instance, persona, report]
+                properties:
+                  instance: { $ref: "#/components/schemas/BrowserInfo" }
+                  persona: { $ref: "#/components/schemas/PersonaPublic" }
+                  report: { $ref: "#/components/schemas/PersonaValidationResult" }
+        "422":
+          description: Validation rejected the Persona and no browser was launched
+  /v1/personas/{personaId}/audit:
+    parameters:
+      - { name: personaId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Run the launch-time Persona audit
+      responses:
+        "200":
+          description: Audit report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report]
+                properties:
+                  report: { $ref: "#/components/schemas/PersonaAuditReport" }
+  /v1/instances:
+    get:
+      summary: List managed Chromium instances, resource samples, and optional container nodes
+      responses:
+        "200":
+          description: Instances
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instances]
+                properties:
+                  instances:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BrowserInfo"
+                  containers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ContainerInfo"
+    post:
+      summary: Launch a Chromium or container instance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [config]
+                  properties:
+                    kind: { type: string, enum: [chromium] }
+                    config:
+                      $ref: "#/components/schemas/BrowserConfig"
+                - $ref: "#/components/schemas/ContainerSpec"
+      responses:
+        "201":
+          description: Launched instance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [instance]
+                properties:
+                  instance:
+                    oneOf:
+                      - $ref: "#/components/schemas/BrowserInfo"
+                      - $ref: "#/components/schemas/ContainerInfo"
+                  container:
+                    $ref: "#/components/schemas/ContainerInfo"
+        "409":
+          description: Capacity, profile lock, or bundle policy conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/containers:
+    get:
+      summary: List managed Docker containers
+      responses:
+        "200":
+          description: Containers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [containers]
+                properties:
+                  containers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ContainerInfo"
+    post:
+      summary: Launch a Linux or Android container
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContainerSpec"
+      responses:
+        "201":
+          description: Launched container
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [container]
+                properties:
+                  container:
+                    $ref: "#/components/schemas/ContainerInfo"
+  /v1/containers/{containerId}:
+    delete:
+      summary: Stop and remove a container
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      responses:
+        "200":
+          description: Stop result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped: { type: boolean }
+  /v1/containers/{containerId}/stats:
+    get:
+      summary: Read container CPU, memory and PID statistics
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      responses:
+        "200":
+          description: Container statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContainerStats"
+  /v1/containers/{containerId}/exec:
+    post:
+      summary: Execute a command in the container
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [command]
+              properties:
+                command:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+      responses:
+        "200":
+          description: Command result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exitCode, output]
+                properties:
+                  exitCode: { type: integer }
+                  output: { type: string }
+  /v1/containers/{containerId}/snapshots:
+    get:
+      summary: List cold snapshots for a container
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      responses:
+        "200":
+          description: Snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshots]
+                properties:
+                  snapshots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ContainerSnapshot"
+    post:
+      summary: Create a cold snapshot and leave the container stopped
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                backend:
+                  type: string
+                  enum: [data-directory, overlay2, overlay]
+                  default: data-directory
+      responses:
+        "201":
+          description: Snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshot]
+                properties:
+                  snapshot:
+                    $ref: "#/components/schemas/ContainerSnapshot"
+  /v1/containers/{containerId}/snapshots/{snapshotId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/ContainerId"
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+    post:
+      summary: Restore a cold snapshot and start the container
+      responses:
+        "200":
+          description: Restore result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [restored]
+                properties:
+                  restored: { type: boolean }
+  /v1/containers/{containerId}/network/shaping:
+    put:
+      summary: Apply or clear tc netem shaping on the container interface
+      parameters:
+        - $ref: "#/components/parameters/ContainerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                delayMs: { type: number, minimum: 0, maximum: 60000 }
+                jitterMs: { type: number, minimum: 0, maximum: 10000 }
+                lossPct: { type: number, minimum: 0, maximum: 100 }
+                interfaceName: { type: string, default: eth0 }
+      responses:
+        "200":
+          description: Shaping applied
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shaped]
+                properties:
+                  shaped: { type: boolean }
+  /v1/instances/{instanceId}:
+    delete:
+      summary: Stop an instance by UUID
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Stop result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped: { type: boolean }
+        "404":
+          description: Instance not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/instances/{instanceId}/navigate:
+    post:
+      summary: Navigate the active page to an HTTP(S) URL
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+      responses:
+        "200":
+          description: Navigation result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, url, status]
+                properties:
+                  title: { type: string }
+                  url: { type: string, format: uri }
+                  status: { type: ["integer", "null"] }
+  /v1/instances/{instanceId}/tabs:
+    get:
+      summary: List browser tabs
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Tabs in creation order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tabs]
+                properties:
+                  tabs:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrowserTab" }
+    post:
+      summary: Open a new tab and make it active
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                url: { type: string, format: uri }
+      responses:
+        "201":
+          description: Created tab and current tab list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tab, tabs]
+                properties:
+                  tab: { $ref: "#/components/schemas/BrowserTab" }
+                  tabs:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrowserTab" }
+  /v1/instances/{instanceId}/tabs/{tabId}/activate:
+    post:
+      summary: Activate a tab and rebind live screencast
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/TabId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        "200":
+          description: Activated tab and current tab list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tab, tabs]
+                properties:
+                  tab: { $ref: "#/components/schemas/BrowserTab" }
+                  tabs:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrowserTab" }
+  /v1/instances/{instanceId}/tabs/{tabId}:
+    delete:
+      summary: Close a tab (the last tab resets to about:blank)
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+        - $ref: "#/components/parameters/TabId"
+      responses:
+        "200":
+          description: Closed tab and remaining tab list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [closed, reset, tabs]
+                properties:
+                  closed: { type: string }
+                  reset: { type: boolean }
+                  tabs:
+                    type: array
+                    items: { $ref: "#/components/schemas/BrowserTab" }
+  /v1/instances/{instanceId}/nav:
+    post:
+      summary: Back, forward or reload the active tab
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [back, forward, reload] }
+      responses:
+        "200":
+          description: Navigation command result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [action, url, title]
+                properties:
+                  action: { type: string, enum: [back, forward, reload] }
+                  url: { type: string, format: uri }
+                  title: { type: string }
+  /v1/instances/{instanceId}/environment:
+    get:
+      summary: Compare requested environment with page-observed values
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Environment report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentReport"
+  /v1/instances/{instanceId}/stealth:
+    get:
+      summary: Read the seed-free stealth consistency report
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Stealth report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StealthReport"
+        "404":
+          description: Instance not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/instances/{instanceId}/challenge:
+    get:
+      summary: Detect a human-verification challenge on the active page
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Challenge detection result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge]
+                properties:
+                  challenge:
+                    oneOf:
+                      - $ref: "#/components/schemas/ChallengeInfo"
+                      - type: "null"
+  /v1/instances/{instanceId}/challenge/solve:
+    post:
+      summary: Run the configured challenge handler
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        "200":
+          description: Challenge handling result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChallengeResult"
+  /v1/instances/{instanceId}/observe:
+    get:
+      summary: Return the compact accessibility tree and a Set-of-Mark screenshot
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      responses:
+        "200":
+          description: Distilled page state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DistilledState"
+  /v1/instances/{instanceId}/act:
+    post:
+      summary: Run a humanized browser action or key press
+      parameters:
+        - $ref: "#/components/parameters/InstanceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrowserAct"
+      responses:
+        "200":
+          description: Action result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, action]
+                properties:
+                  ok: { type: boolean }
+                  action: { type: string }
+  /v1/idle-exit:
+    post:
+      summary: Ask an automatic manager to exit when idle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        "200":
+          description: Whether the automatic service stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped: { type: boolean }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Per-start token from manager.json.
+  parameters:
+    InstanceId:
+      name: instanceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProfileId:
+      name: profileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ContainerId:
+      name: containerId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    TabId:
+      name: tabId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_-]{1,64}$"
+  responses:
+    BadRequest:
+      description: Invalid request or browser operation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Missing or invalid bearer token, Host, or forbidden Origin header
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    BrowserTab:
+      type: object
+      required: [tabId, url, title, active]
+      properties:
+        tabId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+        url: { type: string }
+        title: { type: string }
+        active: { type: boolean }
+    Viewport:
+      type: object
+      additionalProperties: false
+      required: [width, height]
+      properties:
+        width: { type: integer, minimum: 320, maximum: 3840 }
+        height: { type: integer, minimum: 240, maximum: 2160 }
+    EnvironmentConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        locale: { type: string, maxLength: 35 }
+        timezoneId: { type: string, maxLength: 64 }
+        colorScheme: { type: string, enum: [light, dark] }
+        viewport: { $ref: "#/components/schemas/Viewport" }
+    BrowserEnvironment:
+      type: object
+      required: [viewport]
+      properties:
+        locale: { type: string }
+        timezoneId: { type: string }
+        colorScheme: { type: string, enum: [light, dark] }
+        viewport: { $ref: "#/components/schemas/Viewport" }
+    Screen:
+      type: object
+      additionalProperties: false
+      required: [width, height]
+      properties:
+        width: { type: integer, minimum: 320, maximum: 7680 }
+        height: { type: integer, minimum: 240, maximum: 4320 }
+        availWidth: { type: integer, minimum: 1 }
+        availHeight: { type: integer, minimum: 1 }
+    StealthSolver:
+      type: object
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [none, http], default: none }
+        url: { type: string, format: uri }
+        key: { type: string }
+        timeoutMs: { type: integer, minimum: 1000, maximum: 600000, default: 60000 }
+    StealthChallenge:
+      type: object
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [off, detect, auto], default: auto }
+        timeoutMs: { type: integer, minimum: 1000, maximum: 600000, default: 120000 }
+        pollMs: { type: integer, minimum: 100, maximum: 10000, default: 800 }
+        manualFallback: { type: boolean, default: true }
+        solver: { $ref: "#/components/schemas/StealthSolver" }
+    StealthHumanize:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean, default: true }
+        mouse:
+          type: object
+          additionalProperties: false
+          properties:
+            minSteps: { type: integer, minimum: 2, maximum: 200 }
+            maxSteps: { type: integer, minimum: 2, maximum: 500 }
+        keyboard:
+          type: object
+          additionalProperties: false
+          properties:
+            minDelayMs: { type: integer, minimum: 0, maximum: 2000 }
+            maxDelayMs: { type: integer, minimum: 0, maximum: 5000 }
+            typoRate: { type: number, minimum: 0, maximum: 0.2 }
+        scroll:
+          type: object
+          additionalProperties: false
+          properties:
+            style: { type: string, enum: [inertia, smooth] }
+    StealthConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: [off, standard, cloak], default: standard }
+        seed: { type: string, description: "auto or 32..128 base64url characters; omitted means auto" }
+        platformProfile:
+          type: string
+          enum: [win11-chrome159, win10-chrome159, macos14-chrome159, linux-chrome159]
+        locale: { type: string }
+        timezoneId: { type: string }
+        userAgent: { type: string }
+        hardwareConcurrency: { type: integer, minimum: 2, maximum: 64 }
+        deviceMemory: { type: integer, minimum: 1, maximum: 64 }
+        maxTouchPoints: { type: integer, minimum: 0, maximum: 10 }
+        screen: { $ref: "#/components/schemas/Screen" }
+        devicePixelRatio: { type: number, minimum: 0.5, maximum: 4 }
+        webgl:
+          type: object
+          additionalProperties: false
+          properties:
+            vendor: { type: string }
+            renderer: { type: string }
+        canvas:
+          type: object
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: [off, noise] }
+            amplitude: { type: integer, minimum: 0, maximum: 8 }
+        audio:
+          type: object
+          additionalProperties: false
+          properties:
+            mode: { type: string, enum: [off, noise] }
+            amplitude: { type: number, minimum: 0, maximum: 0.001 }
+        challenge: { $ref: "#/components/schemas/StealthChallenge" }
+        humanize: { $ref: "#/components/schemas/StealthHumanize" }
+    StealthInfo:
+      type: object
+      required: [mode, platformProfile, userAgent, platform, uaPlatform, language, languages,
+                 hardwareConcurrency, deviceMemory, maxTouchPoints, screen, devicePixelRatio,
+                 gpu, fingerprintHash]
+      properties:
+        mode: { type: string, enum: [off, standard, cloak] }
+        platformProfile: { type: string }
+        userAgent: { type: string }
+        platform: { type: string }
+        uaPlatform: { type: string }
+        language: { type: string }
+        languages: { type: array, items: { type: string } }
+        timezoneId: { type: string }
+        hardwareConcurrency: { type: integer }
+        deviceMemory: { type: integer }
+        maxTouchPoints: { type: integer }
+        screen: { $ref: "#/components/schemas/Screen" }
+        devicePixelRatio: { type: number }
+        gpu:
+          type: object
+          properties:
+            vendor: { type: string }
+            renderer: { type: string }
+        fingerprintHash: { type: string }
+    BrowserConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        headless: { type: boolean, default: true }
+        persistent: { type: boolean, default: false }
+        timeoutMs: { type: integer, minimum: 1000, maximum: 120000, default: 30000 }
+        executablePath: { type: string }
+        profilePath: { type: string }
+        locale: { type: string }
+        timezoneId: { type: string }
+        colorScheme: { type: string, enum: [light, dark] }
+        viewport: { $ref: "#/components/schemas/Viewport" }
+        stealth: { $ref: "#/components/schemas/StealthConfig" }
+        proxy: { $ref: "#/components/schemas/ProxyConfig" }
+    ProxyConfig:
+      type: object
+      additionalProperties: false
+      required: [server]
+      properties:
+        server: { type: string, pattern: "^(https?|socks[45])://" }
+        bypass: { type: string }
+        username: { type: string }
+        password: { type: string }
+    PersonaEgress:
+      type: object
+      additionalProperties: false
+      required: [mode, country, sticky]
+      properties:
+        mode: { type: string, enum: [netns-tun, proxy] }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+        sticky: { type: boolean }
+        endpoint: { type: string }
+    PersonaUaCH:
+      type: object
+      additionalProperties: false
+      properties:
+        platform: { type: string }
+        mobile: { type: boolean }
+    PersonaCreateInput:
+      type: object
+      additionalProperties: false
+      required: [label, engineMajor, locale, acceptLanguage, timezone, egress]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$" }
+        label: { type: string }
+        engineMajor: { type: integer }
+        locale: { type: string }
+        acceptLanguage: { type: string }
+        timezone: { type: string }
+        egress: { $ref: "#/components/schemas/PersonaEgress" }
+        profileDir: { type: string }
+        userAgent: { type: string }
+        uaCH: { $ref: "#/components/schemas/PersonaUaCH" }
+    PersonaPublic:
+      type: object
+      required: [id, label, engineMajor, locale, acceptLanguage, timezone, egress, profileDir]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        engineMajor: { type: integer }
+        locale: { type: string }
+        acceptLanguage: { type: string }
+        timezone: { type: string }
+        egress: { $ref: "#/components/schemas/PersonaEgress" }
+        profileDir: { type: string }
+        userAgent: { type: string }
+        uaCH: { $ref: "#/components/schemas/PersonaUaCH" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PersonaValidationCheck:
+      type: object
+      required: [name, ok]
+      properties:
+        name: { type: string }
+        ok: { type: boolean }
+        detail: { type: string }
+    PersonaValidationResult:
+      type: object
+      required: [ok, checks, errors]
+      properties:
+        ok: { type: boolean }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/PersonaValidationCheck" }
+        errors:
+          type: array
+          items: { type: string }
+    PersonaAuditReport:
+      allOf:
+        - $ref: "#/components/schemas/PersonaValidationResult"
+        - type: object
+          required: [personaId, checkedAt, networkIsolation, host]
+          properties:
+            personaId: { type: string }
+            checkedAt: { type: string, format: date-time }
+            networkIsolation: { type: string, enum: [netns-tun, proxy-only] }
+            host: { type: object, additionalProperties: true }
+    BrowserInfo:
+      type: object
+      required: [id, kind, capabilities, version, executablePath, profilePath, persistent, connected, pageCount, startedAt, environment]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [chromium] }
+        capabilities:
+          type: array
+          items: { type: string, enum: [dom, screenshot, navigation, stealth, humanize, challenge] }
+        version: { type: string }
+        executablePath: { type: string }
+        source: { type: string, enum: [playwright-standard, external-chromium, mybrowser-custom] }
+        integrity: { type: string, enum: [verified, unchecked] }
+        expectedVersion: { type: string }
+        bundleVersion: { type: string }
+        upstreamRevision: { type: string }
+        patchVersion: { type: string }
+        buildRecord: { type: string }
+        profilePath: { type: string }
+        persistent: { type: boolean }
+        connected: { type: boolean }
+        pageCount: { type: integer }
+        startedAt: { type: string, format: date-time }
+        environment: { $ref: "#/components/schemas/BrowserEnvironment" }
+        stealth: { $ref: "#/components/schemas/StealthInfo" }
+        resources:
+          type: object
+          properties:
+            processCount: { type: integer }
+            cpuSeconds: { type: number }
+            pageHeapBytes: { type: integer }
+    ContainerSpec:
+      type: object
+      additionalProperties: false
+      required: [kind, image]
+      properties:
+        kind: { type: string, enum: [linux, android] }
+        image: { type: string }
+        command:
+          type: array
+          minItems: 1
+          items: { type: string }
+        env:
+          type: object
+          additionalProperties: { type: string }
+        resources:
+          type: object
+          additionalProperties: false
+          properties:
+            cpus: { type: number, minimum: 0.01, maximum: 64 }
+            memoryMb: { type: integer, minimum: 1 }
+            pidsLimit: { type: integer, minimum: 1 }
+            diskMb: { type: integer, minimum: 1 }
+        ip: { type: string, format: ipv4 }
+        ports:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [containerPort]
+            properties:
+              containerPort: { type: integer, minimum: 1, maximum: 65535 }
+              hostPort: { type: integer, minimum: 1, maximum: 65535 }
+              protocol: { type: string, enum: [tcp, udp] }
+              hostIp: { type: string }
+        sharedApps:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, version]
+            properties:
+              id: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,63}$" }
+              version: { type: string }
+              containerPath: { type: string }
+        deviceProfile:
+          type: object
+          additionalProperties: true
+        privileged: { type: boolean }
+        capAdd:
+          type: array
+          items: { type: string }
+    ContainerInfo:
+      type: object
+      required: [id, instanceId, name, image, kind, state, status, labels]
+      properties:
+        id:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+        instanceId: { type: string, format: uuid }
+        name: { type: string }
+        image: { type: string }
+        kind: { type: string, enum: [linux, android] }
+        state: { type: string }
+        status: { type: string }
+        ip: { type: string, format: ipv4 }
+        labels:
+          type: object
+          additionalProperties: { type: string }
+    ContainerStats:
+      type: object
+      required: [cpuPercent, memoryBytes, pids]
+      properties:
+        cpuPercent: { type: number }
+        memoryBytes: { type: integer }
+        memoryLimit: { type: integer }
+        pids: { type: integer }
+    ContainerSnapshot:
+      type: object
+      required: [id, instanceId, createdAt, files, bytes, path]
+      properties:
+        id: { type: string }
+        instanceId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        files: { type: integer }
+        bytes: { type: integer }
+        path: { type: string }
+    DistilledNode:
+      type: object
+      required: [refId, role, x, y, width, height]
+      properties:
+        refId: { type: string }
+        role: { type: string }
+        name: { type: string }
+        value: { type: string }
+        x: { type: number }
+        y: { type: number }
+        width: { type: number }
+        height: { type: number }
+    DistilledState:
+      type: object
+      required: [url, title, viewport, nodes]
+      properties:
+        url: { type: string }
+        title: { type: string }
+        viewport:
+          type: object
+          required: [width, height]
+          properties:
+            width: { type: integer }
+            height: { type: integer }
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistilledNode"
+        screenshot: { type: string }
+        screenshotMime: { type: string, enum: [image/png] }
+    BrowserAct:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [click, type, scroll, key] }
+        selector: { type: string }
+        refId: { type: string }
+        text: { type: string }
+        deltaY: { type: number }
+        key: { type: string }
+    ProfileInfo:
+      type: object
+      required: [id, name, createdAt, environment]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        environment: { $ref: "#/components/schemas/BrowserEnvironment" }
+        stealth: { $ref: "#/components/schemas/StealthInfo" }
+    EnvironmentReport:
+      type: object
+      required: [expected, observed, matches]
+      properties:
+        expected: { $ref: "#/components/schemas/BrowserEnvironment" }
+        observed:
+          type: object
+          properties:
+            locale: { type: string }
+            languages: { type: array, items: { type: string } }
+            timezoneId: { type: string }
+            colorScheme: { type: string, enum: [light, dark] }
+            viewport: { $ref: "#/components/schemas/Viewport" }
+        matches: { type: boolean }
+    StealthObservation:
+      type: object
+      properties:
+        webdriver: { type: boolean }
+        userAgent: { type: string }
+        platform: { type: string }
+        language: { type: string }
+        languages: { type: array, items: { type: string } }
+        hardwareConcurrency: { type: integer }
+        deviceMemory: { type: ["integer", "null"] }
+        maxTouchPoints: { type: integer }
+        canvasStable: { type: boolean }
+    StealthReport:
+      type: object
+      required: [enabled, checks, matches]
+      properties:
+        enabled: { type: boolean }
+        info: { $ref: "#/components/schemas/StealthInfo" }
+        observed: { $ref: "#/components/schemas/StealthObservation" }
+        checks:
+          type: object
+          additionalProperties: { type: boolean }
+        matches: { type: boolean }
+    ChallengeInfo:
+      type: object
+      required: [provider, kind, url, tokenField]
+      properties:
+        provider:
+          type: string
+          enum: [turnstile, recaptcha, hcaptcha, datadome, perimeterx, akamai, aws-waf, unknown]
+        kind:
+          type: string
+          enum: [checkbox, invisible, interstitial, image, unknown]
+        url: { type: string }
+        siteKey: { type: string }
+        tokenField: { type: string }
+    ChallengeResult:
+      type: object
+      required: [detected, solved, method, elapsedMs]
+      properties:
+        detected: { type: boolean }
+        solved: { type: boolean }
+        provider: { type: string }
+        kind: { type: string }
+        method:
+          type: string
+          enum: [none, wait, click, solver, manual]
+        elapsedMs: { type: number }
+        reason: { type: string }

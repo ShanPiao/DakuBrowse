@@ -1,0 +1,42 @@
+node_modules/
+dist/
+packages/desktop-tauri/src-tauri/target/
+packages/desktop-tauri/src-tauri/gen/
+coverage/
+*.log
+.venv/
+**/__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+playwright-report/
+test-results/
+runtime/
+profiles/
+downloads/
+cache/
+artifacts/
+*.db
+*.sqlite*
+*.cookie*
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+.env.*
+browser-data.json
+browser-data.json.corrupt-*
+manager.json
+Cookies
+History
+Login Data
+Web Data
+Local State
+Preferences
+
+# Local notes and scratch research material
+notes/
+research/
+experiments/
+scratch/

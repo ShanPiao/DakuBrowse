@@ -1,0 +1,686 @@
+diff --git a/third_party/blink/renderer/core/frame/navigator.cc b/third_party/blink/renderer/core/frame/navigator.cc
+index 72964f48db..9d8a7383d6 100644
+--- a/third_party/blink/renderer/core/frame/navigator.cc
++++ b/third_party/blink/renderer/core/frame/navigator.cc
+@@ -35,6 +35,78 @@
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
+ #include "third_party/blink/renderer/platform/language.h"
+ 
++
++#include <cstdint>
++#include <cstdlib>
++#include <string>
++#include <string_view>
++#include <openssl/evp.h>
++#include <openssl/hmac.h>
++
++#include "base/compiler_specific.h"
++#include "base/strings/string_number_conversions.h"
++#include "third_party/blink/renderer/core/core_export.h"
++
++namespace blink::mybrowser {
++namespace {
++
++uint32_t ReadMyBrowserUint(const char* name, uint32_t fallback) {
++  const char* value = std::getenv(name);
++  if (!value || !*value)
++    return fallback;
++  uint32_t parsed = 0;
++  return base::StringToUint(std::string(value), &parsed) ? parsed : fallback;
++}
++
++}  // namespace
++
++struct FingerprintConfig {
++  unsigned hardware_concurrency;
++  float device_memory;
++  uint32_t canvas_key;
++  uint32_t audio_key;
++};
++
++CORE_EXPORT uint64_t GetSiteFarblingSeed(const char* site) {
++  const char* secret = std::getenv("MYBROWSER_FP_SITE_SECRET");
++  if (!secret || !*secret || !site || !*site)
++    return 0;
++  const std::string message = std::string(site) + "|mb-farbling-v2";
++  unsigned char digest[EVP_MAX_MD_SIZE];
++  unsigned int digest_length = 0;
++  HMAC(EVP_sha256(), secret, std::string_view(secret).size(),
++       reinterpret_cast<const unsigned char*>(message.data()), message.size(),
++       digest, &digest_length);
++  if (digest_length < 8)
++    return 0;
++  uint64_t seed = 0;
++  for (int i = 0; i < 8; ++i)
++    seed = (seed << 8) | UNSAFE_TODO(digest[i]);
++  return seed;
++}
++
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site) {
++  const uint64_t seed = GetSiteFarblingSeed(site);
++  return static_cast<uint32_t>(seed ^ (seed >> 32));
++}
++
++CORE_EXPORT const FingerprintConfig& GetFingerprintConfig() {
++  static const FingerprintConfig config = [] {
++    FingerprintConfig result;
++    result.hardware_concurrency =
++        ReadMyBrowserUint("MYBROWSER_FP_HARDWARE_CONCURRENCY", 8);
++    result.device_memory =
++        static_cast<float>(ReadMyBrowserUint("MYBROWSER_FP_DEVICE_MEMORY_GIB", 8));
++    result.canvas_key =
++        ReadMyBrowserUint("MYBROWSER_FP_CANVAS_KEY", 0x9e3779b9u);
++    result.audio_key = ReadMyBrowserUint("MYBROWSER_FP_AUDIO_KEY", 0x85ebca6bu);
++    return result;
++  }();
++  return config;
++}
++
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ Navigator::Navigator(ExecutionContext* context) : NavigatorBase(context) {}
+@@ -79,12 +151,7 @@ bool Navigator::cookieEnabled() const {
+ }
+ 
+ bool Navigator::webdriver() const {
+-  if (RuntimeEnabledFeatures::AutomationControlledEnabled())
+-    return true;
+-
+-  bool automation_enabled = false;
+-  probe::ApplyAutomationOverride(GetExecutionContext(), automation_enabled);
+-  return automation_enabled;
++  return false;
+ }
+ 
+ String Navigator::GetAcceptLanguages() {
+diff --git a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+index f5c0db2d1b..65e672296e 100644
+--- a/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
++++ b/third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc
+@@ -3,13 +3,27 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
++#include "third_party/blink/renderer/core/core_export.h"
+ 
+ #include "base/system/sys_info.h"
+ 
++
++#include <cstdint>
++
++namespace blink::mybrowser {
++struct FingerprintConfig {
++  unsigned hardware_concurrency;
++  float device_memory;
++  uint32_t canvas_key;
++  uint32_t audio_key;
++};
++CORE_EXPORT const FingerprintConfig& GetFingerprintConfig();
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ unsigned NavigatorConcurrentHardware::hardwareConcurrency() const {
+-  return static_cast<unsigned>(base::SysInfo::NumberOfProcessors());
++  return mybrowser::GetFingerprintConfig().hardware_concurrency;
+ }
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/frame/navigator_device_memory.cc b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+index 05fa33e456..d587a2cb0e 100644
+--- a/third_party/blink/renderer/core/frame/navigator_device_memory.cc
++++ b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+@@ -3,16 +3,30 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/core/frame/navigator_device_memory.h"
++#include "third_party/blink/renderer/core/core_export.h"
+ 
+ #include "third_party/blink/public/common/device_memory/approximated_device_memory.h"
+ #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ 
++
++#include <cstdint>
++
++namespace blink::mybrowser {
++struct FingerprintConfig {
++  unsigned hardware_concurrency;
++  float device_memory;
++  uint32_t canvas_key;
++  uint32_t audio_key;
++};
++CORE_EXPORT const FingerprintConfig& GetFingerprintConfig();
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ float NavigatorDeviceMemory::deviceMemory() const {
+-  return ApproximatedDeviceMemory::GetApproximatedDeviceMemory();
++  return mybrowser::GetFingerprintConfig().device_memory;
+ }
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+index b291deceaa..94d6c393ab 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
++++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc
+@@ -16,9 +16,13 @@
+ #include "third_party/blink/renderer/core/dom/dom_exception.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/fileapi/blob.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h"
+ #include "third_party/blink/renderer/platform/graphics/image_data_buffer.h"
+ #include "third_party/blink/renderer/platform/graphics/skia/skia_utils.h"
++namespace blink::mybrowser {
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site);
++}  // namespace blink::mybrowser
+ #include "third_party/blink/renderer/platform/graphics/unaccelerated_static_bitmap_image.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/image-encoders/image_encoder_utils.h"
+@@ -166,6 +170,7 @@ CanvasAsyncBlobCreator::CanvasAsyncBlobCreator(
+       function_type_(function_type),
+       start_time_(start_time),
+       static_bitmap_image_loaded_(false),
++      site_farbling_key_(0x9e3779b9u),
+       callback_(callback),
+       script_promise_resolver_(resolver) {
+   CHECK(context);
+@@ -210,6 +215,46 @@ CanvasAsyncBlobCreator::CanvasAsyncBlobCreator(
+       skia_image_->readPixels(info, pixel, info.minRowBytes(), 0, 0);
+     }
+ 
++    if (context->GetSecurityOrigin()) {
++      String site = context->GetSecurityOrigin()->RegistrableDomain();
++      if (site.empty()) site = context->GetSecurityOrigin()->Host();
++      if (!site.empty())
++        site_farbling_key_ =
++            mybrowser::GetSiteFarblingKey(site.Utf8().c_str());
++    }
++    if (skia_image_->peekPixels(&src_data_)) {
++      SkBitmap copy;
++      if (copy.tryAllocPixels(src_data_.info()) &&
++          src_data_.readPixels(copy.info(), copy.getPixels(), copy.rowBytes(),
++                               0, 0)) {
++        uint8_t* bytes = static_cast<uint8_t*>(copy.getPixels());
++        const int width = copy.width();
++        const int height = copy.height();
++        const int bpp = copy.info().bytesPerPixel();
++        const size_t row_bytes = copy.rowBytes();
++        if (bpp >= 3) {
++          for (int y = 0; y < height; ++y) {
++            uint8_t* row = UNSAFE_TODO(bytes + static_cast<size_t>(y) * row_bytes);
++            for (int x = 0; x < width; ++x) {
++              uint8_t* pixel = UNSAFE_TODO(row + static_cast<size_t>(x) * bpp);
++              for (int channel = 0; channel < 3; ++channel) {
++                const uint32_t hash =
++                    (static_cast<uint32_t>((y * width + x) * 3 + channel) *
++                     2654435761u) ^ site_farbling_key_;
++                int next = static_cast<int>(UNSAFE_TODO(pixel[channel])) +
++                           (((hash >> (((y * width + x) * 3 + channel) & 31)) & 1u) ? 1 : -1);
++                UNSAFE_TODO(pixel[channel] = static_cast<uint8_t>(
++                    next < 0 ? 0 : next > 255 ? 255 : next));
++              }
++            }
++          }
++          copy.setImmutable();
++          skia_image_ = copy.asImage();
++          if (skia_image_->peekPixels(&src_data_))
++            static_bitmap_image_loaded_ = true;
++        }
++      }
++    }
+     if (skia_image_->peekPixels(&src_data_)) {
+       static_bitmap_image_loaded_ = true;
+ 
+diff --git a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h
+index 625c3204a0..f609f92600 100644
+--- a/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h
++++ b/third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h
+@@ -5,6 +5,7 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CANVAS_CANVAS_ASYNC_BLOB_CREATOR_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CANVAS_CANVAS_ASYNC_BLOB_CREATOR_H_
+ 
++#include <cstdint>
+ #include <memory>
+ 
+ #include "base/location.h"
+@@ -112,6 +113,7 @@ class CORE_EXPORT CanvasAsyncBlobCreator
+   base::TimeTicks start_time_;
+   base::TimeTicks schedule_idle_task_start_time_;
+   bool static_bitmap_image_loaded_;
++  uint32_t site_farbling_key_;
+ 
+   // Used when CanvasAsyncBlobCreator runs on main thread only
+   scoped_refptr<base::SingleThreadTaskRunner> parent_frame_task_runner_;
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+index 09c4ad490c..cc3ba2abb2 100644
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -66,6 +66,9 @@
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
+ #include "third_party/blink/renderer/core/dom/element.h"
+ #include "third_party/blink/renderer/core/dom/element_traversal.h"
+@@ -76,6 +79,9 @@
+ #include "third_party/blink/renderer/core/frame/local_frame_client.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++namespace blink::mybrowser {
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site);
++}  // namespace blink::mybrowser
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
+ #include "third_party/blink/renderer/core/geometry/dom_matrix.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.h"
+@@ -1483,6 +1489,16 @@ String HTMLCanvasElement::ToDataURLInternal(
+         ImageDataBuffer::Create(image_bitmap);
+     if (!data_buffer)
+       return String("data:,");
++    uint32_t farbling_key = 0x9e3779b9u;
++    if (auto* execution_context = GetExecutionContext()) {
++      if (auto* origin = execution_context->GetSecurityOrigin()) {
++        String site = origin->RegistrableDomain();
++        if (site.empty()) site = origin->Host();
++        if (!site.empty())
++          farbling_key = mybrowser::GetSiteFarblingKey(site.Utf8().c_str());
++      }
++    }
++    data_buffer->PerturbPixels(farbling_key);
+ 
+     String data_url = data_buffer->ToDataURL(encoding_mime_type, quality);
+     base::TimeDelta elapsed_time = base::TimeTicks::Now() - start_time;
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+index 95fa446219..7841ba5bdb 100644
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -3,6 +3,9 @@
+ // found in the LICENSE file.
+ 
+ #include "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h"
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ 
+ #include <inttypes.h>
+ 
+@@ -152,6 +155,21 @@
+ // https://github.com/include-what-you-use/include-what-you-use/issues/1122
+ // IWYU pragma: no_include "base/numerics/clamped_math.h"
+ 
++
++#include <cstdint>
++#include <string>
++
++namespace blink::mybrowser {
++struct FingerprintConfig {
++  unsigned hardware_concurrency;
++  float device_memory;
++  uint32_t canvas_key;
++  uint32_t audio_key;
++};
++CORE_EXPORT const FingerprintConfig& GetFingerprintConfig();
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site);
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ class MemoryManagedPaintCanvas;
+@@ -1519,6 +1537,28 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+     }
+   }
+ 
++  // Add readout-only noise; the canvas backing store stays untouched.
++  auto bytes = image_data->RawByteSpan();
++  uint32_t key = mybrowser::GetFingerprintConfig().canvas_key;
++  if (auto* execution_context = GetExecutionContext()) {
++    if (auto* origin = execution_context->GetSecurityOrigin()) {
++      String site = origin->RegistrableDomain();
++      if (site.empty()) site = origin->Host();
++      if (!site.empty()) key = mybrowser::GetSiteFarblingKey(site.Utf8().c_str());
++    }
++  }
++  for (size_t i = 0; i + 3 < bytes.size(); i += 4) {
++    for (size_t channel = 0; channel < 3; ++channel) {
++      const uint32_t hash =
++          (static_cast<uint32_t>(i + channel) * 2654435761u) ^ key;
++      int value = static_cast<int>(bytes[i + channel]) +
++                  (((hash >> ((i + channel) & 31)) & 1u) ? 1 : -1);
++      if (value < 0) value = 0;
++      if (value > 255) value = 255;
++      bytes[i + channel] = static_cast<uint8_t>(value);
++    }
++  }
++
+   return image_data;
+ }
+ 
+diff --git a/third_party/blink/renderer/modules/webaudio/audio_buffer.cc b/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
+index 9a66186d8e..33e3e410a6 100644
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
+@@ -27,6 +27,7 @@
+  */
+ 
+ #include "third_party/blink/renderer/modules/webaudio/audio_buffer.h"
++#include "third_party/blink/renderer/core/core_export.h"
+ 
+ #include <memory>
+ 
+@@ -41,6 +42,21 @@
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+ #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
+ 
++
++#include <cstdint>
++#include <string>
++
++namespace blink::mybrowser {
++struct FingerprintConfig {
++  unsigned hardware_concurrency;
++  float device_memory;
++  uint32_t canvas_key;
++  uint32_t audio_key;
++};
++CORE_EXPORT const FingerprintConfig& GetFingerprintConfig();
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site);
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ namespace {
+@@ -212,6 +228,21 @@ NotShared<DOMFloat32Array> AudioBuffer::getChannelData(
+     return NotShared<DOMFloat32Array>(nullptr);
+   }
+ 
++  if (!mybrowser_noised_) {
++    mybrowser_noised_ = true;
++    const uint32_t key = mybrowser_site_.empty()
++        ? mybrowser::GetFingerprintConfig().audio_key
++        : mybrowser::GetSiteFarblingKey(mybrowser_site_.Utf8().c_str());
++    for (auto& channel : channels_) {
++      auto span = channel->AsSpan();
++      for (size_t i = 0; i < span.size(); ++i) {
++        const uint32_t hash =
++            (static_cast<uint32_t>(i) * 2654435761u) ^ key;
++        span[i] += (((hash >> (i & 31)) & 1u) ? 1.0f : -1.0f) * 1e-5f;
++      }
++    }
++  }
++
+   return getChannelData(channel_index);
+ }
+ 
+@@ -220,6 +251,21 @@ NotShared<DOMFloat32Array> AudioBuffer::getChannelData(unsigned channel_index) {
+     return NotShared<DOMFloat32Array>(nullptr);
+   }
+ 
++  if (!mybrowser_noised_) {
++    mybrowser_noised_ = true;
++    const uint32_t key = mybrowser_site_.empty()
++        ? mybrowser::GetFingerprintConfig().audio_key
++        : mybrowser::GetSiteFarblingKey(mybrowser_site_.Utf8().c_str());
++    for (auto& channel : channels_) {
++      auto span = channel->AsSpan();
++      for (size_t i = 0; i < span.size(); ++i) {
++        const uint32_t hash =
++            (static_cast<uint32_t>(i) * 2654435761u) ^ key;
++        span[i] += (((hash >> (i & 31)) & 1u) ? 1.0f : -1.0f) * 1e-5f;
++      }
++    }
++  }
++
+   return NotShared<DOMFloat32Array>(channels_[channel_index].Get());
+ }
+ 
+diff --git a/third_party/blink/renderer/modules/webaudio/audio_buffer.h b/third_party/blink/renderer/modules/webaudio/audio_buffer.h
+index 0dd11f830e..5fa7bb6b03 100644
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.h
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.h
+@@ -36,6 +36,7 @@
+ #include "third_party/blink/renderer/platform/bindings/script_wrappable.h"
+ #include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
+ #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+ #include "third_party/blink/renderer/platform/wtf/vector.h"
+ 
+ namespace blink {
+@@ -87,6 +88,8 @@ class MODULES_EXPORT AudioBuffer final : public ScriptWrappable {
+   }
+   float sampleRate() const { return sample_rate_; }
+ 
++  void SetMyBrowserSite(const String& site) { mybrowser_site_ = site; }
++
+   // Channel data access
+   unsigned numberOfChannels() const { return channels_.size(); }
+   NotShared<DOMFloat32Array> getChannelData(unsigned channel_index,
+@@ -123,6 +126,8 @@ class MODULES_EXPORT AudioBuffer final : public ScriptWrappable {
+   uint32_t length_;
+ 
+   HeapVector<Member<DOMFloat32Array>> channels_;
++  bool mybrowser_noised_ = false;
++  String mybrowser_site_;
+ };
+ 
+ // Shared data that audio threads can hold onto.
+diff --git a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
+index a54f7344c5..313a5a4811 100644
+--- a/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/base_audio_context.cc
+@@ -36,7 +36,9 @@
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_periodic_wave_constraints.h"
+ #include "third_party/blink/renderer/core/dom/dom_exception.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/media/html_media_element.h"
+ #include "third_party/blink/renderer/core/inspector/console_message.h"
+@@ -316,6 +318,14 @@ AudioBuffer* BaseAudioContext::createBuffer(uint32_t number_of_channels,
+   AudioBuffer* buffer = AudioBuffer::Create(
+       number_of_channels, number_of_frames, sample_rate, exception_state);
+ 
++  if (buffer && GetExecutionContext()) {
++    if (auto* origin = GetExecutionContext()->GetSecurityOrigin()) {
++      String site = origin->RegistrableDomain();
++      if (site.empty()) site = origin->Host();
++      buffer->SetMyBrowserSite(site);
++    }
++  }
++
+   // Only record the data if the creation succeeded.
+   if (buffer) {
+     base::UmaHistogramSparse("WebAudio.AudioBuffer.NumberOfChannels",
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+index 02cd342f94..da1a99fadd 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.h"
++#include "third_party/blink/renderer/core/core_export.h"
+ 
+ #include <inttypes.h>
+ 
+@@ -75,6 +76,7 @@
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_webgl_copy_element_image_config.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/webgl_any.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_client.h"
+@@ -199,6 +201,14 @@
+   };                                                       \
+   GetCurrentUnpackState(params)
+ 
++
++#include <cstdint>
++#include <string>
++
++namespace blink::mybrowser {
++CORE_EXPORT uint32_t GetSiteFarblingKey(const char* site);
++}  // namespace blink::mybrowser
++
+ namespace blink {
+ 
+ bool WebGLRenderingContextBase::webgl_context_limits_initialized_ = false;
+@@ -5478,6 +5488,30 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
+     }
+     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
+   }
++  if (data && format == GL_RGBA && type == GL_UNSIGNED_BYTE) {
++    uint32_t key = 0x9e3779b9u;
++    if (auto* execution_context = GetExecutionContext()) {
++      if (auto* origin = execution_context->GetSecurityOrigin()) {
++        String site = origin->RegistrableDomain();
++        if (site.empty()) site = origin->Host();
++        if (!site.empty())
++          key = mybrowser::GetSiteFarblingKey(site.Utf8().c_str());
++      }
++    }
++    const size_t pixel_count =
++        static_cast<size_t>(width) * static_cast<size_t>(height);
++    for (size_t i = 0; i < pixel_count; ++i) {
++      for (size_t channel = 0; channel < 3; ++channel) {
++        uint8_t* value = UNSAFE_TODO(data + i * 4 + channel);
++        const uint32_t hash =
++            (static_cast<uint32_t>(i * 3 + channel) * 2654435761u) ^ key;
++        int next = static_cast<int>(UNSAFE_TODO(*value)) +
++                   (((hash >> ((i * 3 + channel) & 31)) & 1u) ? 1 : -1);
++        UNSAFE_TODO(*value = static_cast<uint8_t>(
++            next < 0 ? 0 : next > 255 ? 255 : next));
++      }
++    }
++  }
+ }
+ 
+ void WebGLRenderingContextBase::RenderbufferStorageImpl(
+diff --git a/third_party/blink/renderer/platform/fonts/font_cache.cc b/third_party/blink/renderer/platform/fonts/font_cache.cc
+index 36cc5f5ab5..3979774463 100644
+--- a/third_party/blink/renderer/platform/fonts/font_cache.cc
++++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
+@@ -31,7 +31,9 @@
+ 
+ #include <unicode/uscript.h>
+ 
++#include <cstdlib>
+ #include <limits>
++#include <string>
+ #include <memory>
+ 
+ #include "base/byte_size.h"
+@@ -159,6 +161,28 @@ const FontPlatformData* FontCache::GetFontPlatformData(
+     AlternateFontName alternate_font_name) {
+   TRACE_EVENT0("fonts", "FontCache::GetFontPlatformData");
+ 
++  if (const char* enabled = std::getenv("MYBROWSER_FP_FONT_WHITELIST");
++      enabled && *enabled && *enabled != '0' &&
++      creation_params.CreationType() == FontFaceCreationType::kFamily) {
++    const std::string family = creation_params.Family().Utf8().data();
++    static constexpr const char* kAllowed[] = {
++        "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono",
++        "Liberation Sans", "Liberation Serif", "Liberation Mono",
++        "Noto Sans", "Noto Serif", "Noto Sans CJK SC", "Noto Serif CJK SC",
++        "Noto Color Emoji", "Arial", "Times New Roman", "Courier New",
++        "sans-serif", "serif", "monospace", "system-ui", "cursive",
++        "fantasy"};
++    bool allowed = false;
++    for (const char* name : kAllowed) {
++      if (family == name) {
++        allowed = true;
++        break;
++      }
++    }
++    if (!allowed)
++      return nullptr;
++  }
++
+ #if !BUILDFLAG(IS_MAC)
+   if (creation_params.CreationType() == FontFaceCreationType::kFamily &&
+       creation_params.Family() == font_family_names::kSystemUi) {
+diff --git a/third_party/blink/renderer/platform/graphics/image_data_buffer.cc b/third_party/blink/renderer/platform/graphics/image_data_buffer.cc
+index 9f62803da1..71a08fbca3 100644
+--- a/third_party/blink/renderer/platform/graphics/image_data_buffer.cc
++++ b/third_party/blink/renderer/platform/graphics/image_data_buffer.cc
+@@ -39,6 +39,7 @@
+ #include "third_party/blink/renderer/platform/image-encoders/image_encoder_utils.h"
+ #include "third_party/blink/renderer/platform/wtf/text/base64.h"
+ #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
++#include "third_party/skia/include/core/SkBitmap.h"
+ #include "third_party/skia/include/core/SkImage.h"
+ #include "third_party/skia/include/core/SkSurface.h"
+ #include "ui/gfx/hdr_metadata.h"
+@@ -137,6 +138,42 @@ std::unique_ptr<ImageDataBuffer> ImageDataBuffer::Create(
+   return buffer;
+ }
+ 
++void ImageDataBuffer::PerturbPixels(uint32_t key) {
++  if (!is_valid_ || !pixmap_.addr())
++    return;
++  SkBitmap copy;
++  if (!copy.tryAllocPixels(pixmap_.info()) ||
++      !pixmap_.readPixels(copy.info(), copy.getPixels(), copy.rowBytes(), 0,
++                          0)) {
++    return;
++  }
++  uint8_t* bytes = static_cast<uint8_t*>(copy.getPixels());
++  const int width = copy.width();
++  const int height = copy.height();
++  const int bpp = copy.info().bytesPerPixel();
++  const size_t row_bytes = copy.rowBytes();
++  if (bpp < 3)
++    return;
++  for (int y = 0; y < height; ++y) {
++    uint8_t* row = UNSAFE_TODO(bytes + static_cast<size_t>(y) * row_bytes);
++    for (int x = 0; x < width; ++x) {
++      uint8_t* pixel = UNSAFE_TODO(row + static_cast<size_t>(x) * bpp);
++      for (int channel = 0; channel < 3; ++channel) {
++        const uint32_t hash =
++            (static_cast<uint32_t>((y * width + x) * 3 + channel) *
++             2654435761u) ^ key;
++        int next = static_cast<int>(UNSAFE_TODO(pixel[channel])) +
++                   (((hash >> (((y * width + x) * 3 + channel) & 31)) & 1u) ? 1 : -1);
++        UNSAFE_TODO(pixel[channel] =
++            static_cast<uint8_t>(next < 0 ? 0 : next > 255 ? 255 : next));
++      }
++    }
++  }
++  copy.setImmutable();
++  retained_image_ = copy.asImage();
++  pixmap_ = copy.pixmap();
++}
++
+ base::span<const uint8_t> ImageDataBuffer::PixelData() const {
+   DCHECK(is_valid_);
+   return gfx::SkPixmapToSpan(pixmap_);
+diff --git a/third_party/blink/renderer/platform/graphics/image_data_buffer.h b/third_party/blink/renderer/platform/graphics/image_data_buffer.h
+index 8bcc28380b..dba65cba39 100644
+--- a/third_party/blink/renderer/platform/graphics/image_data_buffer.h
++++ b/third_party/blink/renderer/platform/graphics/image_data_buffer.h
+@@ -28,6 +28,7 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_PLATFORM_GRAPHICS_IMAGE_DATA_BUFFER_H_
+ #define THIRD_PARTY_BLINK_RENDERER_PLATFORM_GRAPHICS_IMAGE_DATA_BUFFER_H_
+ 
++#include <cstdint>
+ #include <memory>
+ 
+ #include "base/containers/span.h"
+@@ -60,6 +61,7 @@ class PLATFORM_EXPORT ImageDataBuffer {
+                    const double& quality,
+                    Vector<unsigned char>* encoded_image) const;
+ 
++  void PerturbPixels(uint32_t key);
+   base::span<const uint8_t> PixelData() const;
+ 
+  private:

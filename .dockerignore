@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.git
+.venv
+out
+artifacts
+coverage
+dist/renderer.js
+dist/index.html
+dist/style.css
+packages/web-console/dist
+*.log
+*.pem
+*.key

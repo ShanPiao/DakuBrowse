@@ -1,0 +1,30 @@
+diff --git a/chrome/browser/ui/webui/version/version_ui.cc b/chrome/browser/ui/webui/version/version_ui.cc
+index d550d79b12f58df464d5918f35e3dc43f4a28888..62120ed5e3febf9d22245c8455f7c6a116cafd05 100644
+--- a/chrome/browser/ui/webui/version/version_ui.cc
++++ b/chrome/browser/ui/webui/version/version_ui.cc
+@@ -77,4 +77,10 @@ void CreateAndAddVersionUIDataSource(Profile* profile) {
+   WebUIDataSource* html_source =
+       WebUIDataSource::CreateAndAdd(profile, chrome::kChromeUIVersionHost);
++#if BUILDFLAG(IS_LINUX)
++  // Keep local build provenance on chrome://version only.
++  html_source->AddString("mybrowser_build",
++                         "MyBrowser 0.1.0 (local-dev, MB-0001) upstream "
++                         "98a2592026af8d673b9fa83b626ac68bdf4ae78a");
++#endif
+   // These localized strings are used to label version details.
+   static constexpr webui::LocalizedString kStrings[] = {
+diff --git a/components/webui/version/resources/about_version.html b/components/webui/version/resources/about_version.html
+index 950b0a5c4895e81eb5c7b3e5736a5d5610b32bd9..cb3fc3882c0d851fe808392ecf9a5b5c1546447a 100644
+--- a/components/webui/version/resources/about_version.html
++++ b/components/webui/version/resources/about_version.html
+@@ -75,4 +75,10 @@ about:version template page
+           </td>
+         </tr>
++<if expr="is_linux">
++        <tr>
++          <td class="label">MyBrowser</td>
++          <td class="version" id="mybrowser-build">$i18n{mybrowser_build}</td>
++        </tr>
++</if>
+ <if expr="not is_chromeos">
+         <tr>

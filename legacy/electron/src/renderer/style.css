@@ -1,0 +1,71 @@
+:root { font-family: Inter, "Segoe UI", sans-serif; color: #243047; background: #f6f8fb; }
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+button, input { font: inherit; }
+button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+button:hover { background: #e8edf5; }
+button:disabled { color: #a8b1bf; cursor: default; background: transparent; }
+header { height: 132px; background: #f6f8fb; border-bottom: 1px solid #dce2ea; }
+.tabs-row { display: flex; height: 42px; align-items: end; padding: 5px 12px 0; gap: 6px; }
+.tabs { display: flex; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.tab { display: flex; align-items: center; gap: 8px; width: 180px; min-width: 108px; height: 35px; flex: 0 0 auto; padding: 0 8px 0 12px; background: #e8ecf3; border-radius: 10px 10px 0 0; color: #526077; text-align: left; }
+.tab.active { background: white; color: #1e2a40; box-shadow: 0 -1px 6px #1d35520c; }
+.tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-size: 12px; }
+.tab-close { border-radius: 5px; padding: 2px 5px; font-size: 16px; line-height: 1; }
+.tab-add { width: 28px; height: 28px; align-self: center; border-radius: 8px; font-size: 23px; line-height: 1; }
+.toolbar { height: 56px; display: flex; align-items: center; gap: 5px; padding: 0 16px; background: white; }
+.toolbar > button { border-radius: 8px; width: 34px; height: 34px; flex: 0 0 auto; font-size: 21px; }
+#address-form { flex: 1; margin: 0 8px; }
+#address { width: 100%; border: 1px solid #dce3ed; border-radius: 10px; background: #f3f6fa; padding: 9px 13px; outline: none; font-size: 13px; color: #263449; }
+#address:focus, #start-address:focus { background: white; border-color: #5a85db; box-shadow: 0 0 0 3px #5a85db24; }
+#bookmark.saved { color: #e4a631; }
+#status { height: 33px; padding: 6px 20px; font-size: 12px; color: #607087; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#viewport { position: relative; width: 100vw; height: calc(100vh - 132px); background: white; }
+.start-page { width: 100%; height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 50% 28%, #eff5ff, #fff 55%); }
+.start-content { width: min(560px, calc(100vw - 40px)); text-align: center; margin-top: -60px; }
+.logo { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; color: white; background: linear-gradient(145deg, #4777d9, #713dc4); font-size: 32px; font-weight: 700; box-shadow: 0 12px 25px #4571c944; }
+h1 { margin: 17px 0 2px; font-size: 30px; letter-spacing: -1px; }
+.start-content p { margin: 0 0 25px; color: #72809a; font-size: 14px; }
+#start-address { width: 100%; border: 1px solid #dce3ed; border-radius: 14px; padding: 15px 20px; outline: 0; box-shadow: 0 7px 24px #2236570d; }
+.quick-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.quick-links button { max-width: 150px; padding: 8px 12px; border-radius: 8px; background: #edf2f9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.library-panel { position: absolute; z-index: 2; top: 0; right: 0; width: min(380px, 100vw); height: 100%; background: white; border-left: 1px solid #dce3ed; box-shadow: -10px 0 25px #22365716; padding: 18px; }
+.library-panel[hidden], .start-page[hidden] { display: none; }
+.panel-title, .panel-tabs { display: flex; align-items: center; justify-content: space-between; }
+.panel-title strong { font-size: 20px; }
+.panel-title button { font-size: 25px; }
+.panel-tabs { margin: 20px 0 12px; border-bottom: 1px solid #e4e8ee; justify-content: start; gap: 12px; }
+.panel-tabs button { padding: 8px 12px; }
+.panel-tabs .selected { color: #416dc1; border-bottom: 2px solid #416dc1; }
+.library-list { height: calc(100% - 130px); overflow-y: auto; }
+.library-item { display: block; width: 100%; text-align: left; border-radius: 8px; padding: 10px; margin-bottom: 4px; }
+.library-item strong, .library-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-item strong { font-size: 13px; font-weight: 600; }
+.library-item span { margin-top: 3px; color: #7e8a9e; font-size: 11px; }
+.empty { color: #8692a3; font-size: 13px; padding: 12px; }
+.clear-history { color: #b54545; border-radius: 8px; padding: 8px; margin-top: 8px; }
+.manager-hint { color: #65758d; font-size: 13px; line-height: 1.5; }
+#manager-panel { overflow-y: auto; }
+#manager-list { height: auto; }
+#manager-bundles { font-size: 12px; }
+#bundle-version { display: block; width: 100%; margin: 6px 0; padding: 5px; }
+#activate-bundle { color: #2755a6; }
+.manager-path { overflow-wrap: anywhere; font-size: 11px; color: #728096; padding: 9px; background: #f1f4f8; border-radius: 8px; }
+.manager-actions { display: flex; gap: 8px; margin: 14px 0; }
+.manager-actions button { background: #e5edf9; color: #2755a6; border-radius: 8px; padding: 9px 10px; font-size: 12px; }
+.manager-actions select { border: 1px solid #dbe2ec; border-radius: 8px; padding: 7px 6px; font-size: 11px; max-width: 220px; }
+.manager-error { color: #b54545; font-size: 12px; }
+.manager-item { border-bottom: 1px solid #edf0f4; padding: 12px 2px; font-size: 12px; }
+.manager-item strong, .manager-item span { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
+.manager-item span { color: #78869b; }
+.manager-item button { color: #b54545; border-radius: 6px; padding: 6px 8px; }
+.manager-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; padding: 10px; background: #f1f4f8; border-radius: 8px; }
+.manager-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #65758d; }
+.manager-form input, .manager-form select { width: 100%; border: 1px solid #dbe2ec; border-radius: 6px; padding: 6px; font-size: 12px; box-sizing: border-box; }
+.manager-form button { grid-column: 1 / -1; color: #2755a6; background: #e5edf9; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+
+#flight-list { height: auto; max-height: 210px; }
+#flight-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+#flight-list button[aria-pressed=true] { background: #e0ecff; color: #184a95; }
+#flight-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 150px; overflow: auto; }
+#flight-image { max-width: 100%; }

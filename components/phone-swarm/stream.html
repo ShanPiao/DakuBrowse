@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone swarm · WebCodecs stream</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 18px; background: #f2f5fa; color: #172033; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  select, input, button { font: inherit; padding: 8px 10px; border: 1px solid #c9d4e4; border-radius: 8px; background: #fff; }
+  button { background: #2755a6; color: #fff; border: 0; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .status { font: 12px ui-monospace, monospace; color: #4d5d75; min-height: 18px; margin-bottom: 10px; }
+  .stage { background: #0b1220; border-radius: 12px; padding: 10px; display: inline-block; }
+  canvas { display: block; max-width: 100%; max-height: 70vh; background: #111; border-radius: 6px; touch-action: none; }
+  .devices { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 8px 0 14px; }
+  label.device { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Phone swarm · WebCodecs / scrcpy</h1>
+<div class="bar">
+  <label>视频设备 <select id="device"></select></label>
+  <button id="connect">连接</button>
+  <button id="home">Home</button>
+  <button id="back">Back</button>
+  <input id="text" placeholder="发送文本" maxlength="2000">
+  <button id="sendText">发送</button>
+</div>
+<div class="status" id="status">正在读取设备…</div>
+<div class="devices" id="devices"></div>
+<div class="stage"><canvas id="view" width="720" height="1280"></canvas></div>
+<script>
+const $ = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const solo = query.has('solo');
+const autoConnect = query.has('auto');
+const status = $('status');
+const canvas = $('view');
+const context = canvas.getContext('2d');
+let decoder;
+let socket;
+let meta = { width: 720, height: 1280 };
+let frameCount = 0;
+let bytes = new Uint8Array();
+let currentAccessUnit = [];
+let currentHasSlice = false;
+let currentKey = false;
+let sps = null;
+let pps = null;
+let configured = false;
+let seenKey = false;
+let startedAt = 0;
+
+function log(message) { status.textContent = message; }
+
+function concat(a, b) {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a); out.set(b, a.length);
+  return out;
+}
+
+function findStartCode(data, from) {
+  for (let i = from; i + 3 < data.length; i++) {
+    if (data[i] === 0 && data[i + 1] === 0) {
+      if (data[i + 2] === 1) return { index: i, length: 3 };
+      if (i + 4 < data.length && data[i + 2] === 0 && data[i + 3] === 1) return { index: i, length: 4 };
+    }
+  }
+  return null;
+}
+
+function codecFromSps(nal) {
+  if (nal.length < 4 || (nal[0] & 0x1f) !== 7) return 'avc1.42C029';
+  const hex = value => value.toString(16).padStart(2, '0').toUpperCase();
+  return `avc1.${hex(nal[1])}${hex(nal[2])}${hex(nal[3])}`;
+}
+
+function avcC(spsNal, ppsNal) {
+  const out = [1, spsNal[1], spsNal[2], spsNal[3], 0xff, 0xe1,
+    (spsNal.length >> 8) & 255, spsNal.length & 255, ...spsNal,
+    1, (ppsNal.length >> 8) & 255, ppsNal.length & 255, ...ppsNal];
+  return new Uint8Array(out);
+}
+
+function configureDecoder() {
+  if (!decoder || !sps || !pps || configured) return;
+  try {
+    decoder.configure({ codec: codecFromSps(sps), description: avcC(sps, pps), optimizeForLatency: true });
+    configured = true;
+    log('decoder configured: ' + codecFromSps(sps));
+  } catch (error) { log('decoder configure failed: ' + error.message); }
+}
+
+function lengthPrefixed(nal) {
+  const out = new Uint8Array(4 + nal.length);
+  new DataView(out.buffer).setUint32(0, nal.length);
+  out.set(nal, 4);
+  return out;
+}
+
+function flushAccessUnit() {
+  if (!currentAccessUnit.length || !decoder) return;
+  if (!configured || (!currentKey && !seenKey)) {
+    currentAccessUnit = []; currentHasSlice = false; currentKey = false; return;
+  }
+  if (currentKey) seenKey = true;
+  const payload = currentAccessUnit.reduce((all, item) => concat(all, lengthPrefixed(item)), new Uint8Array());
+  try {
+    decoder.decode(new EncodedVideoChunk({ type: currentKey ? 'key' : 'delta', timestamp: performance.now() * 1000, data: payload }));
+  } catch (error) { log('decode error: ' + error.message); }
+  currentAccessUnit = [];
+  currentHasSlice = false;
+  currentKey = false;
+}
+
+function consumeNal(nal) {
+  const type = nal[0] & 0x1f;
+  if (type === 7 || type === 8) {
+    if (type === 7) sps = nal; else pps = nal;
+    configureDecoder();
+    return;
+  }
+  if (type === 1 || type === 5) {
+    if (currentHasSlice) flushAccessUnit();
+    currentHasSlice = true;
+    currentKey = currentKey || type === 5;
+    currentAccessUnit.push(nal);
+    return;
+  }
+  if (currentHasSlice && (type === 6 || type === 9)) currentAccessUnit.push(nal);
+}
+
+function consumeBytes(chunk) {
+  bytes = concat(bytes, new Uint8Array(chunk));
+  while (true) {
+    const first = findStartCode(bytes, 0);
+    if (!first) { bytes = bytes.slice(Math.max(0, bytes.length - 3)); return; }
+    const next = findStartCode(bytes, first.index + first.length);
+    if (!next) {
+      if (first.index > 0) bytes = bytes.slice(first.index);
+      return;
+    }
+    const nal = bytes.slice(first.index + first.length, next.index);
+    if (nal.length) consumeNal(nal);
+    bytes = bytes.slice(next.index);
+  }
+}
+
+function createDecoder() {
+  if (!('VideoDecoder' in window)) throw new Error('VideoDecoder is not available in this Chromium');
+  decoder = new VideoDecoder({
+    output(frame) {
+      if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+        canvas.width = frame.displayWidth; canvas.height = frame.displayHeight;
+      }
+      context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      frame.close();
+      frameCount++;
+      if (frameCount === 1) startedAt = performance.now();
+      if (frameCount % 15 === 0) {
+        const fps = startedAt ? (frameCount / ((performance.now() - startedAt) / 1000)).toFixed(1) : '0';
+        log(`解码帧 ${frameCount} · ${fps} fps · queue ${decoder.decodeQueueSize}`);
+      }
+    },
+    error(error) { log('VideoDecoder error: ' + error.message); }
+  });
+}
+
+async function connect(serial) {
+  if (!serial) { log('没有可用设备'); return; }
+  if (socket) { socket.close(); socket = undefined; }
+  createDecoder();
+  bytes = new Uint8Array(); currentAccessUnit = []; sps = null; pps = null; configured = false; frameCount = 0; seenKey = false;
+  const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/stream?serial=${encodeURIComponent(serial)}`;
+  socket = new WebSocket(wsUrl);
+  socket.binaryType = 'arraybuffer';
+  socket.onopen = () => log('已连接，等待 scrcpy 裸流…');
+  socket.onmessage = event => {
+    if (typeof event.data === 'string') {
+      try {
+        const message = JSON.parse(event.data);
+        if (message.type === 'meta') { meta = message; if (decoder && decoder.state === 'configured') decoder.close(); createDecoder(); log(`meta ${message.width}x${message.height} ${message.codec}`); }
+        else if (message.type === 'error') log('stream: ' + message.message);
+      } catch (error) { log('bad message: ' + error.message); }
+      return;
+    }
+    consumeBytes(event.data);
+  };
+  socket.onclose = () => log('视频连接已关闭');
+  socket.onerror = () => log('视频 WebSocket 错误');
+}
+
+function selectedSerials() {
+  if (solo) return [$('device').value].filter(Boolean);
+  const checked = [...document.querySelectorAll('input.device:checked')].map(input => input.value);
+  return checked.length ? checked : [$('device').value].filter(Boolean);
+}
+
+async function send(payload) {
+  const serials = selectedSerials();
+  if (!serials.length) { log('请先选择设备'); return; }
+  if (socket && socket.readyState === 1 && serials.length === 1 && serials[0] === $('device').value) {
+    socket.send(JSON.stringify({ type: 'control', ...payload }));
+    return;
+  }
+  try {
+    const response = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serials, ...payload }) });
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error || 'action failed');
+  } catch (error) { log('action: ' + error.message); }
+}
+
+function point(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.round((event.clientX - rect.left) / rect.width * meta.width),
+    y: Math.round((event.clientY - rect.top) / rect.height * meta.height)
+  };
+}
+let drag;
+canvas.addEventListener('pointerdown', event => { drag = point(event); canvas.setPointerCapture(event.pointerId); });
+canvas.addEventListener('pointerup', event => {
+  if (!drag) return;
+  const start = drag; drag = undefined; const end = point(event);
+  if (Math.hypot(end.x - start.x, end.y - start.y) < 12) void send({ action: 'tap', x: start.x, y: start.y });
+  else void send({ action: 'swipe', x1: start.x, y1: start.y, x2: end.x, y2: end.y, duration: 250 });
+});
+$('home').addEventListener('click', () => void send({ action: 'home' }));
+$('back').addEventListener('click', () => void send({ action: 'back' }));
+$('sendText').addEventListener('click', () => { void send({ action: 'text', text: $('text').value }); });
+$('connect').addEventListener('click', () => void connect($('device').value));
+
+async function boot() {
+  try {
+    const value = await (await fetch('/api/devices?refresh=1')).json();
+    const devices = value.devices.filter(device => device.state === 'device');
+    $('device').replaceChildren(...devices.map(device => new Option(`${device.model || device.serial} · ${device.serial}`, device.serial)));
+    const preferred = query.get('serial');
+    const chosen = preferred && devices.some(device => device.serial === preferred) ? preferred : devices[0]?.serial;
+    if (chosen) $('device').value = chosen;
+    if (solo) $('devices').style.display = 'none';
+    $('devices').replaceChildren(...devices.map(device => {
+      const label = document.createElement('label'); label.className = 'device';
+      const input = document.createElement('input'); input.type = 'checkbox'; input.className = 'device'; input.value = device.serial;
+      input.checked = solo ? device.serial === chosen : true;
+      label.append(input, document.createTextNode(device.model || device.serial));
+      return label;
+    }));
+    log(devices.length ? `发现 ${devices.length} 台设备，点击连接` : '没有检测到设备');
+    if (autoConnect && chosen) void connect(chosen);
+  } catch (error) { log('设备读取失败: ' + error.message); }
+}
+void boot();
+</script>
+</body>
+</html>

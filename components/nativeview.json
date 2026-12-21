@@ -1,0 +1,9 @@
+{
+  "id": "nativeview",
+  "title": "NativeView",
+  "description": "NativeView (Rust declarative UI engine) Web/WASM examples. Edit this manifest's url to point at your own `nv dev --web` server.",
+  "kind": "url",
+  "url": "https://nativeview.org/examples/",
+  "width": 480,
+  "startupTimeoutMs": 20000
+}

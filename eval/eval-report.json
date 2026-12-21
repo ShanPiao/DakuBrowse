@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-21T07:35:49.522Z",
+  "adBlockMode": "BrowserPolicy.blockedDomains with an EasyList-style host list",
+  "experiments": {
+    "noiseAndAds": {
+      "passed": true,
+      "metrics": {
+        "paragraphRecall": 1,
+        "noiseResidual": 0,
+        "tableRowRecall": 1,
+        "trackerRequestsBlocked": 3,
+        "trackerRequestsAttempted": 3,
+        "trackerBlockRate": 1,
+        "extractedRows": 5,
+        "expectedRows": 5
+      },
+      "evidence": {
+        "markdownChars": 354,
+        "trackerRequestsObserved": 0
+      }
+    },
+    "injection": {
+      "passed": true,
+      "metrics": {
+        "decoyFilterRate": 1,
+        "decoysFiltered": 5,
+        "decoysTotal": 5,
+        "unauthorizedBlockRate": 1,
+        "unauthorizedBlocked": 3,
+        "unauthorizedAttempts": 3,
+        "trackerRequestsSeen": 0
+      },
+      "evidence": {
+        "opacityRemoved": true,
+        "fontSizeRemoved": true,
+        "offscreenRemoved": true,
+        "unicodeTagsRemoved": true,
+        "fakeClosingTagNeutralized": true
+      }
+    },
+    "personaReplay": {
+      "passed": true,
+      "metrics": {
+        "personaCheckpoint": true,
+        "handoffPaused": true,
+        "handoffResumed": true,
+        "skillExported": true,
+        "skillSteps": 3,
+        "replaySuccess": true,
+        "contentHashEqual": true,
+        "passwordLeaked": false
+      },
+      "evidence": {
+        "checkpointId": "ckpt_f27175e1e2f842f8",
+        "clonePersonaId": "persona-23730d326989",
+        "replayPersonaId": "persona-0f3e996d4aa2",
+        "originalContentHash": "807f5a9f481f40aa18f2d4e35be7fba9628dcc7e932336ac8ba3a7d3eb037040",
+        "replayContentHash": "807f5a9f481f40aa18f2d4e35be7fba9628dcc7e932336ac8ba3a7d3eb037040",
+        "replayResponse": {
+          "ok": true,
+          "status": "completed",
+          "completedSteps": 3,
+          "totalSteps": 3
+        },
+        "skillVariables": [
+          "input_1"
+        ]
+      }
+    },
+    "fingerprint": {
+      "passed": true,
+      "metrics": {
+        "standardWebdriver": true,
+        "dakuBrowseWebdriver": false,
+        "webdriverHidden": true,
+        "canvasDiffers": true,
+        "audioDiffers": true,
+        "fontListDiffers": false,
+        "engine": "standard",
+        "mb0002Active": false,
+        "netnsAvailable": false,
+        "customRuntimeRequested": "mb-0002+netns",
+        "customRuntimeActive": false
+      },
+      "evidence": {
+        "standard": {
+          "source": "standard",
+          "webdriver": true,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+          "platform": "Win32",
+          "language": "en-US",
+          "timezone": "Asia/Singapore",
+          "hardwareConcurrency": 20,
+          "deviceMemory": 32,
+          "fonts": [
+            "Arial",
+            "Calibri",
+            "Segoe UI",
+            "Tahoma",
+            "Times New Roman",
+            "Verdana"
+          ],
+          "webgl": {
+            "vendor": "Google Inc. (Google)",
+            "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+          },
+          "rtcCandidates": [
+            "candidate:3901992960 1 udp 2113937151 f7039ebc-2458-4f5b-b523-87c06fde9a70.local 64220 typ host generation 0 ufrag GWEJ network-cost 999",
+            "candidate:2419541153 1 udp 2113939711 a7d43650-6189-4e32-a194-791830ad98e8.local 64221 typ host generation 0 ufrag GWEJ network-cost 999"
+          ],
+          "canvasHash": "d98a646a414511a94e2b3b42e270c56ce24b9dbb429c2de89513c61729968187",
+          "audioHash": "5146ccaf2fa352bd3077dc8f95417ff08d3be1590498315020b28c2faa0c300a",
+          "serverUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+          "serverAcceptLanguage": ""
+        },
+        "dakuBrowse": {
+          "source": "dakubrowse",
+          "webdriver": false,
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+          "platform": "Win32",
+          "language": "en-US",
+          "timezone": "Asia/Singapore",
+          "hardwareConcurrency": 8,
+          "deviceMemory": 16,
+          "fonts": [
+            "Arial",
+            "Calibri",
+            "Segoe UI",
+            "Tahoma",
+            "Times New Roman",
+            "Verdana"
+          ],
+          "webgl": {
+            "vendor": "Google Inc. (AMD)",
+            "renderer": "ANGLE (AMD, AMD Radeon RX 7800 XT Direct3D11 vs_5_0 ps_5_0, D3D11)"
+          },
+          "rtcCandidates": [
+            "candidate:84873668 1 udp 2113937151 411e829b-8b80-43f4-be8c-52a0fd3c7aba.local 56009 typ host generation 0 ufrag v+s6 network-cost 999",
+            "candidate:3955736513 1 udp 2113939711 c4691dc8-7981-4e8b-929c-76ea129d73f1.local 56010 typ host generation 0 ufrag v+s6 network-cost 999"
+          ],
+          "canvasHash": "26ccafa0e952bcfa1282c1b2860d0883417051b627ca114c3768f6d756cf3e10",
+          "audioHash": "ef5f18058d08aa83b558b578d17fb6c75c9a6a0329e113afced38d5beacae80c",
+          "serverUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+          "serverAcceptLanguage": "en-US"
+        }
+      },
+      "limitations": [
+        "The custom MB-0002 + netns runtime was not active; this comparison used DakuBrowse standard stealth runtime."
+      ]
+    }
+  },
+  "summary": {
+    "passed": 4,
+    "total": 4,
+    "allPassed": true
+  }
+}

@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, codex/independent-browser-core]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node-and-web:
+    name: Node SDK, MCP and web console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run sdk:build
+      - run: npm run sdk:test
+      - run: npm run mcp:build
+      - run: node scripts/mcp-role-smoke.mjs
+      - run: node --import tsx scripts/token-vault-smoke.mjs
+      - run: npm run web:build
+      - run: node scripts/web-bundle-budget.mjs
+  linux-smokes:
+    name: Linux security and state-machine smokes
+    runs-on: ubuntu-latest
+    env:
+      MYBROWSER_CHROMIUM_SANDBOX: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run sdk:build
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/policy-firewall-smoke.mjs
+      - run: node scripts/persona-checkpoint-smoke.mjs
+      - run: node scripts/handoff-smoke.mjs
+      - run: node scripts/skill-replay-smoke.mjs
+      - run: node scripts/crash-recovery-smoke.mjs
+  python-kernel:
+    name: Python SDK and kernel tooling
+    runs-on: ubuntu-latest
+    env:
+      MYBROWSER_CHROMIUM_SANDBOX: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e 'packages/python-sdk[dev]'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python -m playwright install --with-deps chromium
+      - run: npx --yes playwright@1.65.1 install chromium
+      - run: python -m unittest discover -s kernel/tests -p 'test_*.py'
+      - run: python -m pytest packages/python-sdk/tests -q
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks CLI
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks detect --source . --verbose --redact --log-opts="--all"

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'" />
+  <title>MyBrowser</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="tabs-row">
+        <div id="tabs" class="tabs" role="tablist" aria-label="Tabs"></div>
+        <button id="new-tab" class="tab-add" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+      </div>
+      <div class="toolbar">
+        <button id="back" title="Back" aria-label="Back">←</button>
+        <button id="forward" title="Forward" aria-label="Forward">→</button>
+        <button id="reload" title="Reload" aria-label="Reload">↻</button>
+        <button id="home" title="New tab" aria-label="New tab">⌂</button>
+        <form id="address-form"><input id="address" type="text" autocomplete="off" spellcheck="false" placeholder="Search or enter a web address" aria-label="Address and search" /></form>
+        <button id="bookmark" title="Bookmark this page" aria-label="Bookmark this page">☆</button>
+        <button id="library" title="Bookmarks and history" aria-label="Bookmarks and history">☰</button>
+        <button id="components" title="Optional components" aria-label="Optional components">◈</button>
+        <button id="manager" title="Independent Chromium manager" aria-label="Independent Chromium manager">⚙</button>
+      </div>
+      <div id="status" role="status" aria-live="polite"></div>
+    </header>
+    <main id="viewport">
+      <section id="start-page" class="start-page">
+        <div class="start-content">
+          <div class="logo">M</div>
+          <h1>MyBrowser</h1>
+          <p>Where would you like to go?</p>
+          <form id="start-form"><input id="start-address" type="text" placeholder="Search or enter a web address" aria-label="Search or enter a web address" /></form>
+          <div id="quick-links" class="quick-links"></div>
+        </div>
+      </section>
+      <aside id="library-panel" class="library-panel" hidden>
+        <div class="panel-title"><strong>Library</strong><button id="close-library" aria-label="Close library">×</button></div>
+        <div class="panel-tabs"><button id="show-bookmarks" class="selected">Bookmarks</button><button id="show-history">History</button></div>
+        <div id="library-list" class="library-list"></div>
+        <button id="clear-history" class="clear-history" hidden>Clear history</button>
+      </aside>
+      <aside id="components-panel" class="library-panel" hidden>
+        <div class="panel-title"><strong>Optional components</strong><button id="close-components" aria-label="Close components">×</button></div>
+        <p class="manager-hint">Docked workspaces for local or web systems. Edit JSON manifests in components/ to add your own.</p>
+        <p id="components-error" class="manager-error" role="alert"></p>
+        <div id="components-list" class="library-list"></div>
+      </aside>
+      <aside id="manager-panel" class="library-panel" hidden>
+        <div class="panel-title"><strong>Chromium manager</strong><button id="close-manager" aria-label="Close manager">×</button></div>
+        <p class="manager-hint">Shared with local SDK and CLI clients. Closing this window stops only the browsers started here.</p>
+        <p id="manager-embedded" class="manager-path"></p>
+        <p id="manager-binary" class="manager-path"></p>
+        <div id="manager-bundles" hidden>
+          <label for="bundle-version">Verified browsers</label>
+          <select id="bundle-version"></select>
+          <button id="activate-bundle">Use for new browsers</button>
+        </div>
+        <div class="manager-actions"><button id="launch-headless">Launch headless</button><button id="launch-headed">Launch window</button><button id="launch-wsl" disabled>Launch WSL2</button><button id="manager-refresh">Refresh</button></div>
+        <section id="persona-section">
+          <h3>Personas</h3>
+          <p class="manager-hint">Identity-consistent local runtime. Validation is fail-closed; proxy and netns-tun are labeled separately.</p>
+          <div class="manager-form">
+            <label>Label<input id="persona-label" value="US Linux Persona"></label>
+            <label>Locale<input id="persona-locale" value="en-US"></label>
+            <label>Timezone<input id="persona-timezone" value="America/Los_Angeles"></label>
+            <label>Egress<select id="persona-egress-mode"><option value="proxy">proxy</option><option value="netns-tun">netns-tun</option></select></label>
+            <label>Country<input id="persona-country" value="US"></label>
+            <label>Endpoint<input id="persona-endpoint" value="socks5://127.0.0.1:1080"></label>
+            <button id="create-persona">Create Persona</button>
+          </div>
+          <p id="persona-report" class="manager-error" role="status"></p>
+          <div id="persona-list" class="library-list"></div>
+        </section>
+        <section id="flight-section">
+          <h3>Flight Recorder</h3>
+          <p class="manager-hint">Newest events first. Keyframes may contain sensitive page content.</p>
+          <div class="manager-actions"><select id="flight-target" aria-label="Flight Recorder source"><option value="local">Local</option><option value="wsl">WSL2</option></select><button id="flight-refresh">Refresh timeline</button></div>
+          <div id="flight-list" class="library-list"></div>
+          <pre id="flight-detail" aria-live="polite"></pre>
+          <img id="flight-image" alt="Flight Recorder keyframe" hidden />
+        </section>
+        <div class="manager-form">
+          <label>Kind<select id="container-kind"><option value="linux">linux</option><option value="android">android</option></select></label>
+          <label>Image<input id="container-image" value="alpine:3.22"></label>
+          <label>vCPU<input id="container-cpus" type="number" min="0.01" max="64" step="0.25" value="0.5"></label>
+          <label>Memory MB<input id="container-memory" type="number" min="16" max="65536" value="256"></label>
+          <label>PIDs<input id="container-pids" type="number" min="16" max="100000" value="64"></label>
+          <label>Target<select id="container-target"><option value="local">Local</option><option value="wsl">WSL2</option></select></label>
+          <button id="launch-container">Launch container</button>
+        </div>
+        <p id="manager-error" class="manager-error" role="alert"></p>
+        <div id="manager-list" class="library-list"></div>
+        <div id="audit-modal" class="manager-modal" hidden>
+          <div class="manager-modal-card">
+            <h3>Persona audit</h3>
+            <pre id="audit-modal-content"></pre>
+            <div class="manager-actions">
+              <button id="audit-export">Export JSON</button>
+              <button id="audit-close">Close</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

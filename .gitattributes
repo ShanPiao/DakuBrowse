@@ -1,0 +1,4 @@
+kernel/patches/*.patch text eol=lf
+kernel/scripts/*.py text eol=lf
+kernel/configs/*.gn text eol=lf
+kernel/linux/Dockerfile text eol=lf

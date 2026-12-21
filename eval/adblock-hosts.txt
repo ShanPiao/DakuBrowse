@@ -1,0 +1,4 @@
+# Local host list for the evaluation lab.
+# Lines use the EasyList host syntax accepted by the policy adapter.
+||127.0.0.2^
+||127.0.0.3^

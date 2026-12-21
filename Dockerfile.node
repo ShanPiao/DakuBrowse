@@ -1,0 +1,36 @@
+ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE}
+
+ENV NODE_ENV=production \
+    MYBROWSER_MANAGER_DIR=/data \
+    MYBROWSER_PROFILES_DIR=/data/profiles
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install only production workspace dependencies; the Manager bundle is
+# already built on the host with dist/manager.cjs.
+COPY package.json package-lock.json ./
+COPY packages/typescript-sdk/package.json packages/typescript-sdk/package.json
+COPY packages/orchestrator/package.json packages/orchestrator/package.json
+COPY packages/mcp-server/package.json packages/mcp-server/package.json
+COPY packages/web-console/package.json packages/web-console/package.json
+RUN npm ci --omit=dev --ignore-scripts \
+    && npm cache clean --force
+
+# Standard Chromium fallback for deployments without a signed Linux bundle.
+# Set INSTALL_CHROMIUM=0 when supplying a signed bundle at runtime.
+ARG INSTALL_CHROMIUM=1
+RUN if [ "$INSTALL_CHROMIUM" = "1" ]; then npx playwright install --with-deps chromium; fi
+
+COPY dist ./dist
+
+VOLUME ["/data"]
+EXPOSE 8765
+
+HEALTHCHECK --interval=30s --timeout=8s --start-period=10s --retries=3 CMD node -e "const fs=require('fs');const a=JSON.parse(fs.readFileSync(process.env.MYBROWSER_MANAGER_DIR+'/manager.json'));fetch('http://127.0.0.1:'+a.port+'/v1/health',{headers:{Authorization:'Bearer '+a.token}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "dist/manager.cjs", "serve"]

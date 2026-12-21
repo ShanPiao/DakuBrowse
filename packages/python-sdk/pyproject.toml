@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mybrowser-sdk"
+version = "0.1.0"
+description = "Local Chromium control SDK for MyBrowser"
+requires-python = ">=3.10"
+dependencies = ["playwright==1.65.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pip-audit>=2.10"]
+
+[project.scripts]
+mybrowser-py = "mybrowser_sdk.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

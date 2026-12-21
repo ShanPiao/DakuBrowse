@@ -1,0 +1,12 @@
+{
+  "id": "phone-swarm",
+  "title": "Phone swarm",
+  "description": "Local ADB phone-farm dashboard: device list, screenshots, tap/swipe/text/shell and multi-device actions. Requires adb on PATH.",
+  "kind": "process",
+  "command": "{node}",
+  "args": ["phone-swarm/server.mjs", "--host", "127.0.0.1", "--port", "{port}"],
+  "cwd": ".",
+  "url": "http://127.0.0.1:{port}/",
+  "width": 560,
+  "startupTimeoutMs": 15000
+}

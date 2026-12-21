@@ -1,0 +1,59 @@
+{
+  "name": "mybrowser",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/typescript-sdk",
+    "packages/orchestrator",
+    "packages/mcp-server",
+    "packages/web-console"
+  ],
+  "description": "DakuBrowse browser execution node and control plane",
+  "scripts": {
+    "dev": "npm run console",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm test && npm run build",
+    "smoke": "npm run smoke:legacy",
+    "build:legacy": "node legacy/electron/build.mjs",
+    "smoke:legacy": "npm run build:legacy && node legacy/electron/smoke.mjs",
+    "verify:legacy": "npm run smoke:legacy",
+    "sdk:build": "npm run build -w @mybrowser/orchestrator && npm run build -w @mybrowser/typescript-sdk",
+    "sdk:test": "npm run test -w @mybrowser/typescript-sdk",
+    "sdk:smoke": "npm run smoke -w @mybrowser/typescript-sdk",
+    "orchestrator:build": "npm run build -w @mybrowser/orchestrator",
+    "orchestrator:test": "npm run test -w @mybrowser/orchestrator",
+    "orchestrator:smoke": "npm run orchestrator:build && node scripts/orchestrator-smoke.mjs",
+    "orchestrator:netem": "npm run orchestrator:build && node scripts/orchestrator-netem-smoke.mjs",
+    "service:containers": "npm run orchestrator:build && npm run build && node scripts/service-container-smoke.mjs",
+    "wsl:containers": "node scripts/wsl-container-smoke.mjs",
+    "mcp:build": "npm run build -w @mybrowser/mcp-server",
+    "mcp:test": "npm run test -w @mybrowser/mcp-server",
+    "mcp:smoke": "npm run orchestrator:build && npm run sdk:build && npm run build && npm run mcp:build && node scripts/mcp-smoke.mjs",
+    "web:build": "npm run build -w @mybrowser/web-console",
+    "web:typecheck": "tsc -p packages/web-console/tsconfig.json --noEmit",
+    "web:smoke": "npm run web:build && node scripts/web-console-smoke.mjs",
+    "console": "npm run web:build && node scripts/mybrowser-console.mjs",
+    "fingerprint:smoke": "node scripts/browser-fingerprint-smoke.mjs",
+    "integration": "npm run sdk:build && node tests/integration/manager-service.mjs",
+    "eval": "node eval/run-evals.mjs",
+    "doctor": "pwsh -NoProfile -File kernel/scripts/doctor.ps1",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.7.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "electron@45.7.0": true
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
