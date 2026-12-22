@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { readFileSync, rmSync } from 'node:fs';
 import {
   BrowserLimitError, BrowserProfileInUseError, BrowserCapacityError, configuredBundles, resolveRuntime,
-  PolicyBlockedError,
+  NavigationError, PolicyBlockedError,
   PersonaLeaseError, PersonaValidationError, type BrowserActInput, type BrowserConfig,
   type BrowserInstance, type PersonaCreateInput
 } from './index.js';
@@ -193,6 +193,9 @@ export async function serve(automatic = false): Promise<void> {
         response.setHeader('Retry-After', String(capacity.retryAfterSeconds));
         await reply(429, capacityErrorBody(capacity));
       }
+      else if (error instanceof NavigationError) await reply(error.statusCode, {
+        error: error.message, code: error.code
+      });
       else if (error instanceof PolicyBlockedError) await reply(403, {
         error: 'POLICY_BLOCKED', rule: error.rule, target: error.target
       });

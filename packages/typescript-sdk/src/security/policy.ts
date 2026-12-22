@@ -172,3 +172,44 @@ export function checkNavigationPolicy(target: string, policy: BrowserPolicy): vo
   const decision = navigationPolicy(url, policy);
   if (!decision.allowed) throw new PolicyBlockedError(decision.rule ?? 'navigation_blocked', url.href);
 }
+
+/** Chromium may continue redirect hops internally without invoking context.route.
+ * Check document requests before transmission. Keep the page guard alive
+ * across timeouts. Only attribute blocks on the current goto's redirect chain. */
+export async function guardDocument(
+  page: Page, policy: BrowserPolicy, report?: (event: PolicyBlockedEvent) => void
+) {
+  const session = await page.context().newCDPSession(page);
+  const close = () => session.detach().catch(() => undefined);
+  let active: { target: string; last?: string; denied?: PolicyBlockedError } | undefined;
+  const withoutHash = (url: string) => url.split('#', 1)[0];
+  try {
+    const { frameTree } = await session.send('Page.getFrameTree');
+    session.on('Fetch.requestPaused', event => {
+      const { requestId, request, frameId } = event;
+      const chain = active && frameId === frameTree.frame.id &&
+        (active.last ? event.redirectedRequestId === active.last :
+          !event.redirectedRequestId && withoutHash(request.url) === active.target) ? active : undefined;
+      if (chain) chain.last = requestId;
+      const url = safeUrl(request.url);
+      const decision = url && navigationPolicy(url, policy);
+      if (decision?.allowed) {
+        void session.send('Fetch.continueRequest', { requestId }).catch(() => undefined);
+        return;
+      }
+      const rule = decision?.rule ?? 'invalid_navigation_target';
+      if (chain) chain.denied = new PolicyBlockedError(rule, request.url);
+      void session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => undefined);
+      report?.({ rule, target: request.url, method: request.method });
+    });
+    await session.send('Fetch.enable', { patterns: [{resourceType: 'Document', requestStage: 'Request'}] });
+    return {
+      begin(target: string) { active = {target: withoutHash(target)}; },
+      end() { active = undefined; },
+      failure: () => active?.denied
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

@@ -31,7 +31,7 @@ import {
 import { detectChallenge as detectOnPage, handleChallenge as handleOnPage, type ChallengeInfo, type ChallengeResult } from './challenge.js';
 import { distillPage, type DistilledState, type DistillOptions } from './distill.js';
 import {
-  attachBrowserPolicy, checkNavigationPolicy, normalizeBrowserPolicy, PolicyBlockedError,
+  guardDocument, attachBrowserPolicy, checkNavigationPolicy, normalizeBrowserPolicy, PolicyBlockedError,
   type BrowserPolicy, type PolicyBlockedEvent
 } from './security/policy.js';
 export * from './stealth.js';
@@ -333,6 +333,28 @@ async function readCdpEndpoint(profilePath: string): Promise<string | undefined>
   return undefined;
 }
 
+export class NavigationError extends Error {
+  constructor(readonly statusCode: 500 | 502 | 504, readonly code: string) {
+    super(statusCode === 500 ? 'NAVIGATION_INTERNAL_ERROR' : 'NAVIGATION_NETWORK_ERROR');
+  }
+}
+
+function navigationFailure(error: unknown): Error {
+  if (error instanceof PolicyBlockedError || error instanceof NavigationError) return error;
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError') return new NavigationError(504, 'ERR_TIMED_OUT');
+    // Only classify Chromium's leading diagnostic, never URLs or the call log.
+    const code = /^page[.]goto: net::(ERR_[A-Z_]+)\b/.exec(error.message)?.[1];
+    if (code === 'ERR_TIMED_OUT' || code === 'ERR_CONNECTION_TIMED_OUT') return new NavigationError(504, code);
+    if (code && ['ERR_CONNECTION_CLOSED', 'ERR_CONNECTION_RESET', 'ERR_EMPTY_RESPONSE',
+      'ERR_NAME_NOT_RESOLVED', 'ERR_CONNECTION_REFUSED', 'ERR_ADDRESS_UNREACHABLE',
+      'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED'].includes(code)) {
+      return new NavigationError(502, code);
+    }
+  }
+  return new NavigationError(500, 'UNKNOWN');
+}
+
 export class BrowserInstance {
   readonly id = randomUUID();
   readonly startedAt = new Date().toISOString();
@@ -342,7 +364,9 @@ export class BrowserInstance {
   private observationRefs = new Map<string, { x: number; y: number; width: number; height: number }>();
   private policyAttached = false;
   private policy?: BrowserPolicy;
-  private policyBlockedTarget?: string;
+  private policyReporter?: (event: PolicyBlockedEvent) => void;
+  private readonly documentGuards = new WeakMap<Page, Awaited<ReturnType<typeof guardDocument>>>();
+  private readonly navigating = new WeakSet<Page>();
   private readonly pageIds = new Map<Page, string>();
   private readonly activePageListeners = new Set<(page: Page) => void>();
   private readonly tabsListeners = new Set<() => void>();
@@ -361,7 +385,8 @@ export class BrowserInstance {
     private readonly onClose: (id: string) => Promise<void>,
     private readonly runtime: RuntimeInfo,
     readonly networkNamespace?: string,
-    private readonly cdpEndpointValue?: string
+    private readonly cdpEndpointValue?: string,
+    private readonly navigationTimeout = 30_000
   ) {
     context.once('close', () => { void this.finish().catch(() => console.error('Browser cleanup failed')); });
     for (const page of context.pages().filter(page => !page.isClosed())) this.trackPage(page);
@@ -379,10 +404,8 @@ export class BrowserInstance {
     if (this.policyAttached) return;
     this.policyAttached = true;
     this.policy = policy;
-    attachBrowserPolicy(this.context, policy, event => {
-      this.policyBlockedTarget = event.target;
-      onBlocked?.(event);
-    });
+    this.policyReporter = onBlocked;
+    attachBrowserPolicy(this.context, policy, onBlocked);
   }
 
   private finish(): Promise<void> {
@@ -806,15 +829,28 @@ export class BrowserInstance {
     const target = httpUrl(url);
     if (this.policy) checkNavigationPolicy(target, this.policy);
     const page = this.activePage();
-    this.policyBlockedTarget = undefined;
+    if (this.navigating.has(page)) throw new NavigationError(500, 'NAVIGATION_IN_PROGRESS');
+    this.navigating.add(page);
+    let guard: Awaited<ReturnType<typeof guardDocument>> | undefined;
     try {
-      const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
+      if (this.policy) {
+        guard = this.documentGuards.get(page);
+        if (!guard) {
+          guard = await guardDocument(page, this.policy, this.policyReporter);
+          this.documentGuards.set(page, guard);
+        }
+        guard.begin(target);
+      }
+      const response = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: this.navigationTimeout });
+      const failure = guard?.failure();
+      if (failure) throw failure;
       this.setActivePage(page);
       return { title: await page.title(), url: page.url(), status: response?.status() ?? null };
     } catch (error) {
-      if (this.policyBlockedTarget) throw new PolicyBlockedError('navigation_blocked', this.policyBlockedTarget);
-      if (this.policy) throw new PolicyBlockedError('navigation_blocked', target);
-      throw error;
+      throw guard?.failure() ?? navigationFailure(error);
+    } finally {
+      guard?.end();
+      this.navigating.delete(page);
     }
   }
 
@@ -918,7 +954,7 @@ export class BrowserManager {
       const cdpEndpoint = await readCdpEndpoint(profile.path);
       const instance = new BrowserInstance(context, executablePath, profile.path, !profile.temporary, profile.temporary, config.environment, config.stealth, async id => {
         try { await free(); } finally { this.instances.delete(id); }
-      }, runtime, config.networkNamespace, cdpEndpoint);
+      }, runtime, config.networkNamespace, cdpEndpoint, config.timeoutMs);
       if (config.policy) {
         instance.attachPolicy(config.policy, event => this.onPolicyBlocked?.({ ...event, instanceId: instance.id }));
       }
