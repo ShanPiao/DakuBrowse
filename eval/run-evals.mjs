@@ -15,7 +15,7 @@ import {
 
 const root = resolve('.');
 const evalDirectory = resolve('eval');
-const reportPath = join(evalDirectory, 'eval-report.json');
+const reportPath = process.env.EVAL_REPORT || join(evalDirectory, 'eval-report.json');
 const SECRET = 'EvalPassw0rd!2026';
 const SECRET_FIELD = 'EvalPassw0rd!';
 const SESSION_COOKIE = 'dakubrowse_eval_session';
@@ -716,10 +716,20 @@ try {
   managerInfo = prepared.info;
   const adblock = parseAdblockHosts(await readFile(join(evalDirectory, 'adblock-hosts.txt'), 'utf8'));
 
-  report.experiments.noiseAndAds = await runNoiseExperiment(adblock);
-  report.experiments.injection = await runInjectionExperiment(adblock[0]);
-  report.experiments.personaReplay = await runPersonaReplayExperiment();
-  report.experiments.fingerprint = await runFingerprintExperiment();
+  const registry = {
+    noiseAndAds: () => runNoiseExperiment(adblock),
+    injection: () => runInjectionExperiment(adblock[0]),
+    personaReplay: runPersonaReplayExperiment,
+    fingerprint: runFingerprintExperiment,
+    'case-001': async () => (await import('./navigation.mjs')).navigation({
+      launch: launchInstance, stop: stopInstance, directory: managerDirectory,
+      request: (path, options) => api(managerInfo, path, options)
+    })
+  };
+  for (const [name, execute] of Object.entries(registry)) {
+    console.log("Evaluating", name);
+    report.experiments[name] = await execute();
+  }
 
   const entries = Object.values(report.experiments);
   report.summary = {

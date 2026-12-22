@@ -1,0 +1,57 @@
+{
+  "caseId": "case-001",
+  "sourceNode": "daku-research",
+  "failureStage": "navigate",
+  "failureType": "error_misclassification",
+  "policy": {
+    "allowedDomains": [
+      "127.0.0.1"
+    ]
+  },
+  "expected": {
+    "A": [
+      502,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "B": [
+      403,
+      "POLICY_BLOCKED"
+    ],
+    "C": [
+      403,
+      "POLICY_BLOCKED"
+    ],
+    "D": [
+      504,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "E": [
+      502,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "F": [
+      502,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "G": [
+      502,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "G-block": [
+      403,
+      "POLICY_BLOCKED"
+    ],
+    "H": [
+      200,
+      null
+    ],
+    "python-network": [
+      502,
+      "NAVIGATION_NETWORK_ERROR"
+    ],
+    "python-policy": [
+      403,
+      "POLICY_BLOCKED"
+    ]
+  }
+}
